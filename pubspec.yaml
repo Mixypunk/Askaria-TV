@@ -49,7 +49,7 @@ dependencies:
   package_info_plus: ^9.0.1
   url_launcher: ^6.3.2
   permission_handler: ^12.0.1
-  nsd: ^5.0.0
+  nsd: 5.0.0
 
 dev_dependencies:
   flutter_test:
@@ -103,3 +103,6 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+dependency_overrides:
+  collection: ^1.18.0

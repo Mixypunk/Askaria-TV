@@ -179,8 +179,11 @@ class PlayerProvider extends ChangeNotifier {
         _fetchColors();
         _updateWidget();
         _persistQueue();
-        ConnectReceiverService.instance.broadcastState();
         notifyListeners();
+        // Délai court pour que currentSong soit bien à jour avant de broadcaster
+        Future.delayed(const Duration(milliseconds: 300), () {
+          ConnectReceiverService.instance.broadcastState();
+        });
       }
     });
 
@@ -200,6 +203,7 @@ class PlayerProvider extends ChangeNotifier {
       if (mounted) notifyListeners();
     });
 
+    DateTime _lastBroadcast = DateTime.fromMillisecondsSinceEpoch(0);
     _player.positionStream.listen((pos) {
       _position = pos;
       // Déclencher le crossfade N secondes avant la fin
@@ -210,7 +214,12 @@ class PlayerProvider extends ChangeNotifier {
           _isPlaying) {
         _startCrossfade();
       }
-      ConnectReceiverService.instance.broadcastState();
+      // Limiter le broadcast à 1 fois par seconde pour ne pas surcharger le WebSocket
+      final now = DateTime.now();
+      if (now.difference(_lastBroadcast).inMilliseconds >= 1000) {
+        _lastBroadcast = now;
+        ConnectReceiverService.instance.broadcastState();
+      }
       if (mounted) notifyListeners();
     });
 
