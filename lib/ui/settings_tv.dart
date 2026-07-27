@@ -373,6 +373,7 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
                     label: 'Compte',
                     icon: Icons.account_circle_rounded,
                     active: _currentTab == 0,
+                    autofocus: true,
                     onTap: () => setState(() => _currentTab = 0),
                   ),
                   const SizedBox(width: 16),
@@ -499,12 +500,14 @@ class _TabButton extends StatefulWidget {
   final IconData icon;
   final bool active;
   final VoidCallback onTap;
+  final bool autofocus;
 
   const _TabButton({
     required this.label,
     required this.icon,
     required this.active,
     required this.onTap,
+    this.autofocus = false,
   });
 
   @override
@@ -517,6 +520,7 @@ class _TabButtonState extends State<_TabButton> {
   @override
   Widget build(BuildContext context) {
     return Focus(
+      autofocus: widget.autofocus,
       onFocusChange: (f) => setState(() => _hasFocus = f),
       onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
       child: GestureDetector(
