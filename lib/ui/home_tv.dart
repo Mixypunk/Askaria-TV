@@ -62,6 +62,7 @@ class _HomeTvScreenState extends State<HomeTvScreen> {
   List<Artist>   _topArtists      = [];
   List<Playlist> _recentPlaylists = [];
   List<Song>     _favourites      = [];
+  String         _username        = '';
   bool _loadingHome = true;
 
   @override
@@ -86,13 +87,16 @@ class _HomeTvScreenState extends State<HomeTvScreen> {
         api.getArtists(limit: 12),
         api.getPlaylists(),
         api.getFavourites(),
+        api.getMyProfile(),
       ]);
       if (mounted) {
+        final profile = results[4] as Map<String, dynamic>;
         setState(() {
           _recentAlbums    = results[0] as List<Album>;
           _topArtists      = results[1] as List<Artist>;
           _recentPlaylists = results[2] as List<Playlist>;
           _favourites      = results[3] as List<Song>;
+          _username        = (profile['username'] ?? profile['name'] ?? '').toString();
           _recentHistory   = playerRef.history.take(8).toList();
           _loadingHome     = false;
         });
@@ -111,6 +115,7 @@ class _HomeTvScreenState extends State<HomeTvScreen> {
           recentPlaylists: _recentPlaylists,
           favourites:      _favourites,
           recentHistory:   _recentHistory,
+          username:        _username,
           loading:         _loadingHome,
           onRefresh:       _loadHomeData,
           onGoSection:     (s) => setState(() => _section = s),
@@ -130,29 +135,41 @@ class _HomeTvScreenState extends State<HomeTvScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Sp.bg,
-      body: Focus(
-        focusNode: _rootFocus,
-        autofocus: true,
-        onKeyEvent: (_, event) {
-          if (event is! KeyDownEvent) return KeyEventResult.ignored;
-          if (event.logicalKey == LogicalKeyboardKey.goBack ||
-              event.logicalKey == LogicalKeyboardKey.escape  ||
-              event.logicalKey == LogicalKeyboardKey.browserBack) {
-            // Retour vers home ou vers library si sous-section
-            if ([_TvSection.albums, _TvSection.artists, _TvSection.genres,
-                 _TvSection.decades, _TvSection.playlists, _TvSection.favourites,
-                 _TvSection.history].contains(_section)) {
-              setState(() => _section = _TvSection.library);
-              return KeyEventResult.handled;
-            } else if (_section != _TvSection.home) {
-              setState(() => _section = _TvSection.home);
-              return KeyEventResult.handled;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        // Retour vers home ou vers library si sous-section
+        if ([_TvSection.albums, _TvSection.artists, _TvSection.genres,
+             _TvSection.decades, _TvSection.playlists, _TvSection.favourites,
+             _TvSection.history].contains(_section)) {
+          setState(() => _section = _TvSection.library);
+        } else if (_section != _TvSection.home) {
+          setState(() => _section = _TvSection.home);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: Sp.bg,
+        body: Focus(
+          focusNode: _rootFocus,
+          autofocus: true,
+          onKeyEvent: (_, event) {
+            if (event is! KeyDownEvent) return KeyEventResult.ignored;
+            if (event.logicalKey == LogicalKeyboardKey.goBack ||
+                event.logicalKey == LogicalKeyboardKey.escape  ||
+                event.logicalKey == LogicalKeyboardKey.browserBack) {
+              if ([_TvSection.albums, _TvSection.artists, _TvSection.genres,
+                   _TvSection.decades, _TvSection.playlists, _TvSection.favourites,
+                   _TvSection.history].contains(_section)) {
+                setState(() => _section = _TvSection.library);
+                return KeyEventResult.handled;
+              } else if (_section != _TvSection.home) {
+                setState(() => _section = _TvSection.home);
+                return KeyEventResult.handled;
+              }
             }
-          }
-          return KeyEventResult.ignored;
-        },
+            return KeyEventResult.ignored;
+          },
         child: Row(
           children: [
             // ── Sidebar Spotify-style (fixe 220px) ─────────────────────────
@@ -165,14 +182,13 @@ class _HomeTvScreenState extends State<HomeTvScreen> {
               child: Column(
                 children: [
                   Expanded(child: ClipRect(child: _buildContent())),
-                  // Mini-player bas de page
-                  const _BottomMiniPlayer(),
                 ],
               ),
             ),
           ],
         ),
       ),
+    ),
     );
   }
 }
@@ -447,10 +463,11 @@ class _SidebarMiniPlayerState extends State<_SidebarMiniPlayer> {
                       ],
                     ),
                   ),
-                  if (player.isPlaying)
-                    const Icon(Icons.graphic_eq_rounded, color: Sp.ac, size: 16)
-                  else
-                    const Icon(Icons.music_note_rounded, color: Sp.t3, size: 16),
+                  Icon(
+                    Icons.open_in_full_rounded,
+                    color: _hasFocus ? Colors.white : Sp.t3,
+                    size: 16,
+                  ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -634,10 +651,13 @@ class _HomeContent extends StatelessWidget {
     required this.recentPlaylists,
     required this.favourites,
     required this.recentHistory,
+    required this.username,
     required this.loading,
     required this.onRefresh,
     required this.onGoSection,
   });
+
+  final String username;
 
   @override
   Widget build(BuildContext context) {
@@ -664,10 +684,10 @@ class _HomeContent extends StatelessWidget {
           // ── En-tête ──────────────────────────────────────────────────────
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Bonjour 👋',
-                  style: TextStyle(
+                  username.isEmpty ? 'Bonjour 👋' : 'Bonjour $username',
+                  style: const TextStyle(
                     color: Sp.t1,
                     fontSize: 32,
                     fontWeight: FontWeight.w900,
@@ -779,17 +799,15 @@ class _RecentGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = songs.take(8).toList();
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 4.2,
-      ),
-      itemCount: items.length,
-      itemBuilder: (_, i) => _RecentChip(song: items[i], autoFocus: i == 0),
+    return Wrap(
+      spacing: 16,
+      runSpacing: 16,
+      children: items.asMap().entries.map((entry) {
+        return SizedBox(
+          width: (MediaQuery.of(context).size.width - 220 - 64 - 16) / 2,
+          child: _RecentChip(song: entry.value, autoFocus: entry.key == 0),
+        );
+      }).toList(),
     );
   }
 }
@@ -1116,26 +1134,23 @@ class _LibraryHub extends StatelessWidget {
             style: TextStyle(color: Sp.t2, fontSize: 15),
           ),
           const SizedBox(height: 32),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-              childAspectRatio: 2.8,
-            ),
-            itemCount: items.length,
-            itemBuilder: (_, i) {
-              final item = items[i];
-              return _LibraryHubCard(
-                icon: item.$2,
-                title: item.$3,
-                subtitle: item.$4,
-                autoFocus: i == 0,
-                onTap: () => onGoSection(item.$1),
+          Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: items.asMap().entries.map((entry) {
+              final i = entry.key;
+              final item = entry.value;
+              return SizedBox(
+                width: (MediaQuery.of(context).size.width - 220 - 64 - 32) / 3,
+                child: _LibraryHubCard(
+                  icon: item.$2,
+                  title: item.$3,
+                  subtitle: item.$4,
+                  autoFocus: i == 0,
+                  onTap: () => onGoSection(item.$1),
+                ),
               );
-            },
+            }).toList(),
           ),
         ],
       ),

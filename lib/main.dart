@@ -11,13 +11,13 @@ import 'core/services/theme_notifier.dart';
 
 // ── Système de design Askaria TV (cohérent avec l'app PC) ────────────────────
 class Sp {
-  // Fonds
-  static const bg       = Color(0xFF080808); // Noir profond
-  static const surface  = Color(0xFF111111); // Sidebar, surface principale
-  static const surface2 = Color(0xFF191919); // Cards, zone contenu
-  static const surface3 = Color(0xFF222222); // Éléments interactifs
-  static const surface4 = Color(0xFF2C2C2C); // Hover léger
-  static const surface5 = Color(0xFF383838); // Bordures visibles
+  // Fonds (Thème OLED pur)
+  static const bg       = Color(0xFF000000); // Noir OLED pur
+  static const surface  = Color(0xFF0A0A0A); // Sidebar, surface principale
+  static const surface2 = Color(0xFF121212); // Cards, zone contenu
+  static const surface3 = Color(0xFF1A1A1A); // Éléments interactifs
+  static const surface4 = Color(0xFF242424); // Hover léger
+  static const surface5 = Color(0xFF333333); // Bordures visibles
 
   // Accent Askaria
   static const ac  = Color(0xFFE8375A); // Rose/rouge principal

@@ -6,6 +6,7 @@ import '../core/services/api_service.dart';
 import '../core/providers/player_provider.dart';
 import '../main.dart';
 import 'package:flutter/services.dart';
+import 'widgets_tv.dart';
 
 class SearchTvScreen extends StatefulWidget {
   const SearchTvScreen({super.key});
@@ -218,6 +219,7 @@ class _TvSearchButtonState extends State<_TvSearchButton> {
   Widget build(BuildContext context) {
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
@@ -268,6 +270,7 @@ class _TvSearchResultTileState extends State<_TvSearchResultTile> {
 
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
@@ -356,6 +359,7 @@ class _SourceToggleState extends State<_SourceToggle> {
   Widget build(BuildContext context) {
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
@@ -402,15 +406,7 @@ class _DeezerResultTileState extends State<_DeezerResultTile> {
 
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent &&
-            (event.logicalKey == LogicalKeyboardKey.select ||
-             event.logicalKey == LogicalKeyboardKey.enter)) {
-          widget.onDownload();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onDownload),
       child: GestureDetector(
         onTap: widget.onDownload,
         child: AnimatedContainer(

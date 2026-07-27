@@ -12,7 +12,10 @@ KeyEventResult handleDpadSelect(KeyEvent event, VoidCallback onTap) {
       (event.logicalKey == LogicalKeyboardKey.select ||
        event.logicalKey == LogicalKeyboardKey.enter  ||
        event.logicalKey == LogicalKeyboardKey.numpadEnter ||
-       event.logicalKey == LogicalKeyboardKey.space)) {
+       event.logicalKey == LogicalKeyboardKey.space ||
+       event.logicalKey == LogicalKeyboardKey.gameButtonA ||
+       event.logicalKey == LogicalKeyboardKey.gameButton1 ||
+       event.logicalKey == LogicalKeyboardKey.mediaPlayPause)) {
     onTap();
     return KeyEventResult.handled;
   }

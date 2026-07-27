@@ -125,6 +125,8 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
   // Cache
   String _cacheSize = '…';
 
+  int _currentTab = 0; // 0: Compte, 1: Audio, 2: Système
+
   @override
   void initState() {
     super.initState();
@@ -349,37 +351,112 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
   // ── Build ─────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(48, 36, 48, 48),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Paramètres',
-          style: TextStyle(
-            fontSize: 32, fontWeight: FontWeight.bold,
-            color: Colors.white, letterSpacing: -0.5,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(48, 36, 48, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Paramètres',
+                style: TextStyle(
+                  fontSize: 32, fontWeight: FontWeight.bold,
+                  color: Colors.white, letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 32),
+              Row(
+                children: [
+                  _TabButton(
+                    label: 'Compte',
+                    icon: Icons.account_circle_rounded,
+                    active: _currentTab == 0,
+                    onTap: () => setState(() => _currentTab = 0),
+                  ),
+                  const SizedBox(width: 16),
+                  _TabButton(
+                    label: 'Audio',
+                    icon: Icons.equalizer_rounded,
+                    active: _currentTab == 1,
+                    onTap: () => setState(() => _currentTab = 1),
+                  ),
+                  const SizedBox(width: 16),
+                  _TabButton(
+                    label: 'Système & MAJ',
+                    icon: Icons.system_update_rounded,
+                    active: _currentTab == 2,
+                    onTap: () => setState(() => _currentTab = 2),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          'Version ${'v$_appVersion'}${_buildNumber.isNotEmpty ? "+$_buildNumber" : ""}',
-          style: const TextStyle(color: Sp.textDim, fontSize: 14),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(48, 0, 48, 48),
+            children: [
+              if (_currentTab == 0) _buildCompteTab(),
+              if (_currentTab == 1) _buildAudioTab(),
+              if (_currentTab == 2) _buildSystemTab(),
+            ],
+          ),
         ),
-        const SizedBox(height: 32),
+      ],
+    );
+  }
 
-        // ── 1. COMPTE ──────────────────────────────────────────────────────
+  Widget _buildCompteTab() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         _TvSection(
           icon: Icons.account_circle_rounded,
-          title: 'COMPTE',
+          title: 'MON COMPTE',
           child: _loadingProfile
-              ? const SizedBox(height: 80,
-                  child: Center(child: CircularProgressIndicator(color: Sp.focus, strokeWidth: 2)))
+              ? const SizedBox(height: 80, child: Center(child: CircularProgressIndicator(color: Sp.ac, strokeWidth: 2)))
               : _profile.isEmpty
-                  ? const Text('Profil indisponible', style: TextStyle(color: Sp.textDim))
+                  ? const Text('Profil indisponible', style: TextStyle(color: Sp.t2))
                   : _ProfileCard(profile: _profile, onLogout: _logout),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 32),
+        Center(
+          child: TvButton(
+            label: 'Se déconnecter',
+            onTap: _logout,
+            danger: true,
+            icon: Icons.logout_rounded,
+          ),
+        ),
+      ],
+    );
+  }
 
-        // ── 2. MISES À JOUR ────────────────────────────────────────────────
+  Widget _buildAudioTab() {
+    return _TvSection(
+      icon: Icons.equalizer_rounded,
+      title: 'QUALITÉ ET EFFETS AUDIO',
+      child: _AudioSection(
+        lossless: _lossless,
+        crossfadeEnabled: _crossfadeEnabled,
+        crossfadeSecs: _crossfadeSecs,
+        normalizeVolume: _normalizeVolume,
+        audioQuality: _audioQuality,
+        onLossless: _setLossless,
+        onCrossfade: _setCrossfade,
+        onCrossfadeSecs: _setCrossfadeSecs,
+        onNormalize: _setNormalize,
+        onQuality: _setQuality,
+      ),
+    );
+  }
+
+  Widget _buildSystemTab() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         _TvSection(
           icon: Icons.system_update_rounded,
           title: 'MISES À JOUR',
@@ -394,27 +471,6 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
           ),
         ),
         const SizedBox(height: 20),
-
-        // ── 3. QUALITÉ AUDIO ───────────────────────────────────────────────
-        _TvSection(
-          icon: Icons.equalizer_rounded,
-          title: 'AUDIO',
-          child: _AudioSection(
-            lossless: _lossless,
-            crossfadeEnabled: _crossfadeEnabled,
-            crossfadeSecs: _crossfadeSecs,
-            normalizeVolume: _normalizeVolume,
-            audioQuality: _audioQuality,
-            onLossless: _setLossless,
-            onCrossfade: _setCrossfade,
-            onCrossfadeSecs: _setCrossfadeSecs,
-            onNormalize: _setNormalize,
-            onQuality: _setQuality,
-          ),
-        ),
-        const SizedBox(height: 20),
-
-        // ── 4. AFFICHAGE ──────────────────────────────────────────────────
         _TvSection(
           icon: Icons.palette_rounded,
           title: 'AFFICHAGE',
@@ -430,83 +486,67 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
         ),
         const SizedBox(height: 20),
 
-        // ── 5. SERVEUR ─────────────────────────────────────────────────────
-        _TvSection(
-          icon: Icons.dns_rounded,
-          title: 'SERVEUR',
-          child: _ServerSection(
-            serverUrl: _serverUrl,
-            checking: _checking,
-            serverStatus: _serverStatus,
-            serverOk: _serverOk,
-            onPing: _pingServer,
-          ),
-        ),
-        const SizedBox(height: 20),
+      ],
+    );
+  }
+}
 
-        // ── 6. STOCKAGE & CACHE ────────────────────────────────────────────
-        _TvSection(
-          icon: Icons.storage_rounded,
-          title: 'STOCKAGE',
-          child: Column(
+// ══════════════════════════════════════════════════════════════════════════════
+// _TabButton
+// ══════════════════════════════════════════════════════════════════════════════
+class _TabButton extends StatefulWidget {
+  final String label;
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _TabButton({
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  State<_TabButton> createState() => _TabButtonState();
+}
+
+class _TabButtonState extends State<_TabButton> {
+  bool _hasFocus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          decoration: BoxDecoration(
+            color: widget.active ? Sp.ac : (_hasFocus ? Colors.white.withAlpha(25) : Sp.surface),
+            borderRadius: BorderRadius.circular(12),
+            border: _hasFocus ? Border.all(color: Colors.white, width: 2) : Border.all(color: Colors.transparent, width: 2),
+            boxShadow: widget.active && _hasFocus ? [BoxShadow(color: Sp.ac.withAlpha(128), blurRadius: 12)] : [],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _SettingRow(
-                label: 'Cache temporaire',
-                description: 'Taille des fichiers temporaires',
-                trailing: Row(
-                  children: [
-                    Text(_cacheSize,
-                        style: const TextStyle(color: Colors.white, fontSize: 16)),
-                    const SizedBox(width: 20),
-                    TvButton(
-                      label: 'Vider',
-                      onTap: _clearCache,
-                      icon: Icons.delete_sweep_rounded,
-                      outlined: true,
-                    ),
-                  ],
+              Icon(widget.icon, color: widget.active ? Colors.white : (_hasFocus ? Colors.white : Sp.t2), size: 18),
+              const SizedBox(width: 8),
+              Text(
+                widget.label,
+                style: TextStyle(
+                  color: widget.active ? Colors.white : (_hasFocus ? Colors.white : Sp.t2),
+                  fontSize: 16,
+                  fontWeight: widget.active ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
-
-        // ── 7. À PROPOS ────────────────────────────────────────────────────
-        _TvSection(
-          icon: Icons.info_outline_rounded,
-          title: 'À PROPOS',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _InfoRow('Application', 'Askaria TV'),
-              _InfoRow('Version', 'v$_appVersion+$_buildNumber'),
-              _InfoRow('Développeur', 'Mixypunk'),
-              _InfoRow('Plateforme', 'Android TV / Leanback'),
-              _InfoRow('Repo', 'github.com/Mixypunk/Askaria-TV'),
-              const SizedBox(height: 16),
-              const Divider(color: Colors.white12),
-              const SizedBox(height: 12),
-              const Text(
-                '© 2024–2025 Askaria Music. Tous droits réservés.',
-                style: TextStyle(color: Sp.textDim, fontSize: 13),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 36),
-
-        // ── Bouton déconnexion ─────────────────────────────────────────────
-        Center(
-          child: TvButton(
-            label: 'Se déconnecter',
-            onTap: _logout,
-            danger: true,
-            icon: Icons.logout_rounded,
-          ),
-        ),
-        const SizedBox(height: 32),
-      ],
+      ),
     );
   }
 }
