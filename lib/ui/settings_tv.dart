@@ -407,13 +407,16 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
           ),
         ),
         Expanded(
-          child: ListView(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(48, 0, 48, 48),
-            children: [
-              if (_currentTab == 0) _buildCompteTab(),
-              if (_currentTab == 1) _buildAudioTab(),
-              if (_currentTab == 2) _buildSystemTab(),
-            ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_currentTab == 0) _buildCompteTab(),
+                if (_currentTab == 1) _buildAudioTab(),
+                if (_currentTab == 2) _buildSystemTab(),
+              ],
+            ),
           ),
         ),
       ],
@@ -434,7 +437,8 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
                   : _ProfileCard(profile: _profile, onLogout: _logout),
         ),
         const SizedBox(height: 32),
-        Center(
+        Align(
+          alignment: Alignment.centerLeft,
           child: TvButton(
             label: 'Se déconnecter',
             onTap: _logout,
@@ -491,6 +495,7 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
               _SettingRow(
                 label: 'Animations',
                 description: 'Effets de transition et d\'animation (désactiver pour améliorer les performances)',
+                onTap: () => _setAnimations(!_animationsEnabled),
                 trailing: TvSwitch(value: _animationsEnabled, onChanged: _setAnimations),
               ),
             ],
@@ -697,33 +702,50 @@ class _UpdateSection extends StatefulWidget {
 }
 
 class _UpdateSectionState extends State<_UpdateSection> {
+  bool _hasFocus = false;
+
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Expanded(child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Askaria TV', style: TextStyle(
-              color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
-            Text(
-              'Installé : v${widget.appVersion}'
-              '${widget.buildNumber.isNotEmpty ? "+${widget.buildNumber}" : ""}',
-              style: const TextStyle(color: Sp.textDim, fontSize: 14)),
-            const SizedBox(height: 2),
-            const Text('Source : github.com/Mixypunk/Askaria-TV',
-                style: TextStyle(color: Sp.textDim, fontSize: 12)),
-          ],
-        )),
-        TvButton(
-          label: 'Vérifier',
-          loading: widget.checking,
+      Focus(
+        onFocusChange: (f) => setState(() => _hasFocus = f),
+        onKeyEvent: (_, event) => handleDpadSelect(event, widget.onCheck),
+        child: GestureDetector(
           onTap: widget.onCheck,
-          icon: Icons.refresh_rounded,
-          autoFocus: true,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: _hasFocus ? Colors.white.withOpacity(0.08) : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _hasFocus ? Colors.white : Colors.transparent),
+            ),
+            child: Row(children: [
+              Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Askaria TV', style: TextStyle(
+                    color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Installé : v${widget.appVersion}'
+                    '${widget.buildNumber.isNotEmpty ? "+${widget.buildNumber}" : ""}',
+                    style: const TextStyle(color: Sp.textDim, fontSize: 14)),
+                  const SizedBox(height: 2),
+                  const Text('Source : github.com/Mixypunk/Askaria-TV',
+                      style: TextStyle(color: Sp.textDim, fontSize: 12)),
+                ],
+              )),
+              TvButton(
+                label: 'Vérifier',
+                loading: widget.checking,
+                onTap: widget.onCheck,
+                icon: Icons.refresh_rounded,
+              ),
+            ]),
+          ),
         ),
-      ]),
+      ),
 
       // Message de statut
       if (widget.updateMsg != null) ...[
@@ -758,36 +780,45 @@ class _UpdateSectionState extends State<_UpdateSection> {
       // Nouvelle version disponible
       if (widget.updateInfo != null) ...[
         const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Sp.g1, Sp.g2],
-              begin: Alignment.centerLeft, end: Alignment.centerRight),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(children: [
-            const Icon(Icons.new_releases_rounded, color: Colors.white, size: 32),
-            const SizedBox(width: 16),
-            Expanded(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Version ${widget.updateInfo!.version} disponible !',
-                    style: const TextStyle(color: Colors.white,
-                        fontWeight: FontWeight.bold, fontSize: 18)),
-                const SizedBox(height: 4),
-                const Text('Téléchargement et installation automatiques.',
-                    style: TextStyle(color: Colors.white70, fontSize: 13)),
-              ],
-            )),
-            const SizedBox(width: 16),
-            TvButton(
-              label: 'Mettre à jour',
-              icon: Icons.download_rounded,
-              autoFocus: true,
-              onTap: () => _TvUpdateDialog.show(context, widget.updateInfo!),
+        Focus(
+          onFocusChange: (f) => setState(() => _hasFocus = f),
+          onKeyEvent: (_, event) => handleDpadSelect(event, () => _TvUpdateDialog.show(context, widget.updateInfo!)),
+          child: GestureDetector(
+            onTap: () => _TvUpdateDialog.show(context, widget.updateInfo!),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Sp.g1, Sp.g2],
+                  begin: Alignment.centerLeft, end: Alignment.centerRight),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _hasFocus ? Colors.white : Colors.transparent, width: 2),
+                boxShadow: _hasFocus ? [BoxShadow(color: Colors.white.withOpacity(0.15), blurRadius: 10)] : [],
+              ),
+              child: Row(children: [
+                const Icon(Icons.new_releases_rounded, color: Colors.white, size: 32),
+                const SizedBox(width: 16),
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Version ${widget.updateInfo!.version} disponible !',
+                        style: const TextStyle(color: Colors.white,
+                            fontWeight: FontWeight.bold, fontSize: 18)),
+                    const SizedBox(height: 4),
+                    const Text('Téléchargement et installation automatiques.',
+                        style: TextStyle(color: Colors.white70, fontSize: 13)),
+                  ],
+                )),
+                const SizedBox(width: 16),
+                TvButton(
+                  label: 'Mettre à jour',
+                  icon: Icons.download_rounded,
+                  onTap: () => _TvUpdateDialog.show(context, widget.updateInfo!),
+                ),
+              ]),
             ),
-          ]),
+          ),
         ),
       ],
     ]);
@@ -829,18 +860,21 @@ class _AudioSection extends StatelessWidget {
         label: 'Lecture Lossless',
         description: 'FLAC / WAV — bitrate original sans compression',
         badge: lossless ? 'ACTIVÉ' : null,
+        onTap: () => onLossless(!lossless),
         trailing: TvSwitch(value: lossless, onChanged: onLossless),
       ),
       const SizedBox(height: 20),
       _SettingRow(
         label: 'Normalisation du volume',
         description: 'Égalise le niveau sonore entre les titres',
+        onTap: () => onNormalize(!normalizeVolume),
         trailing: TvSwitch(value: normalizeVolume, onChanged: onNormalize),
       ),
       const SizedBox(height: 20),
       _SettingRow(
         label: 'Crossfade',
         description: 'Fondu enchaîné entre les titres',
+        onTap: () => onCrossfade(!crossfadeEnabled),
         trailing: TvSwitch(value: crossfadeEnabled, onChanged: onCrossfade),
       ),
       if (crossfadeEnabled) ...[
@@ -994,53 +1028,84 @@ class _ServerSection extends StatelessWidget {
 // ══════════════════════════════════════════════════════════════════════════════
 // Widgets utilitaires settings
 // ══════════════════════════════════════════════════════════════════════════════
-class _SettingRow extends StatelessWidget {
+class _SettingRow extends StatefulWidget {
   final String  label;
   final String? description;
   final String? badge;
-  final Widget  trailing;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
   const _SettingRow({
     required this.label,
     this.description,
     this.badge,
-    required this.trailing,
+    this.trailing,
+    this.onTap,
   });
+
+  @override
+  State<_SettingRow> createState() => _SettingRowState();
+}
+
+class _SettingRowState extends State<_SettingRow> {
+  bool _hasFocus = false;
+
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Text(label, style: const TextStyle(
-                color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
-              if (badge != null) ...[
-                const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Sp.focus.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Sp.focus),
-                  ),
-                  child: Text(badge!, style: const TextStyle(
-                      color: Sp.focus, fontSize: 10,
-                      fontWeight: FontWeight.bold, letterSpacing: 0.8)),
-                ),
+    return Focus(
+      onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, () {
+        if (widget.onTap != null) widget.onTap!();
+      }),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: _hasFocus ? Colors.white.withOpacity(0.08) : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: _hasFocus ? Colors.white : Colors.transparent),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Text(widget.label, style: const TextStyle(
+                      color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
+                    if (widget.badge != null) ...[
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Sp.focus.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Sp.focus),
+                        ),
+                        child: Text(widget.badge!, style: const TextStyle(
+                            color: Sp.focus, fontSize: 10,
+                            fontWeight: FontWeight.bold, letterSpacing: 0.8)),
+                      ),
+                    ],
+                  ]),
+                  if (widget.description != null) ...[
+                    const SizedBox(height: 4),
+                    Text(widget.description!, style: const TextStyle(
+                        color: Sp.textDim, fontSize: 13)),
+                  ],
+                ],
+              )),
+              if (widget.trailing != null) ...[
+                const SizedBox(width: 24),
+                widget.trailing!,
               ],
-            ]),
-            if (description != null) ...[
-              const SizedBox(height: 4),
-              Text(description!, style: const TextStyle(
-                  color: Sp.textDim, fontSize: 13)),
             ],
-          ],
-        )),
-        const SizedBox(width: 24),
-        trailing,
-      ],
+          ),
+        ),
+      ),
     );
   }
 }
