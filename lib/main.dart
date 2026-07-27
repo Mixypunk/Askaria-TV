@@ -9,20 +9,56 @@ import 'ui/login_tv.dart';
 import 'ui/home_tv.dart';
 import 'core/services/theme_notifier.dart';
 
-// --- TV Design System ---
+// ── Système de design Askaria TV (cohérent avec l'app PC) ────────────────────
 class Sp {
-  static const bg      = Color(0xFF0F0F14); // Noir profond TV
-  static const surface = Color(0xFF1C1C24);
-  static const focus   = Color(0xFF4776E6); // Couleur de focus D-PAD
-  static const text    = Color(0xFFFFFFFF);
-  static const textDim = Color(0xFF8A8A99);
-  
-  static const g1 = Color(0xFF4776E6);
-  static const g2 = Color(0xFF8E54E9);
-  static const g3 = Color(0xFFD63AF9);
+  // Fonds
+  static const bg       = Color(0xFF080808); // Noir profond
+  static const surface  = Color(0xFF111111); // Sidebar, surface principale
+  static const surface2 = Color(0xFF191919); // Cards, zone contenu
+  static const surface3 = Color(0xFF222222); // Éléments interactifs
+  static const surface4 = Color(0xFF2C2C2C); // Hover léger
+  static const surface5 = Color(0xFF383838); // Bordures visibles
+
+  // Accent Askaria
+  static const ac  = Color(0xFFE8375A); // Rose/rouge principal
+  static const ac2 = Color(0xFFC92D4A); // Hover/pressé
+
+  // Texte
+  static const t1 = Color(0xFFF0F0F0); // Texte principal
+  static const t2 = Color(0xFF909090); // Texte secondaire
+  static const t3 = Color(0xFF525252); // Texte dim
+
+  // Bordures
+  static final bd  = Colors.white.withValues(alpha: 0.07);
+  static final bd2 = Colors.white.withValues(alpha: 0.13);
+
+  // Focus TV — border blanche nette
+  static const focusBorder = Colors.white;
+
+  // ── Aliases de compatibilité (anciens tokens) ───────────────────────────
+  // Permettent aux fichiers non encore redesignés de compiler sans modification
+  static const focus   = ac;       // ancien accent bleu → rose Askaria
+  static const text    = t1;       // ancien Sp.text
+  static const textDim = t2;       // ancien Sp.textDim
+  static const g1      = ac;       // anciens gradient tokens
+  static const g2      = ac;
+  static const g3      = ac2;
 }
 
-const kGrad = LinearGradient(colors: [Sp.g1, Sp.g2, Sp.g3]);
+// Gradient de marque Askaria
+const kGrad = LinearGradient(
+  colors: [Color(0xFFE8375A), Color(0xFFC92D4A)],
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+);
+
+// Gradient hero pour la home
+const kHeroGrad = LinearGradient(
+  colors: [Color(0xFF3A0F18), Color(0xFF080808)],
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+);
+
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,7 +126,15 @@ class _AskariaTvWrapperState extends State<AskariaTvWrapper> {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: Sp.bg),
-        home: const Scaffold(body: Center(child: CircularProgressIndicator(color: Sp.focus))),
+        home: Scaffold(
+          backgroundColor: Sp.bg,
+          body: Center(
+            child: CircularProgressIndicator(
+              color: Sp.ac,
+              strokeWidth: 2,
+            ),
+          ),
+        ),
       );
     }
 
@@ -99,32 +143,30 @@ class _AskariaTvWrapperState extends State<AskariaTvWrapper> {
         ChangeNotifierProvider(create: (_) => PlayerProvider()),
         ChangeNotifierProvider.value(value: ThemeNotifier.instance),
       ],
-      child: Consumer<ThemeNotifier>(
-        builder: (context, themeNotifier, child) {
-          return MaterialApp(
-            title: 'Askaria TV',
-            debugShowCheckedModeBanner: false,
-            themeMode: themeNotifier.mode,
-            theme: ThemeData(
-              useMaterial3: false,
-              brightness: Brightness.light,
-              // Light theme settings if needed, or simply adapt
-            ),
-            darkTheme: ThemeData(
-              useMaterial3: false,
-              brightness: Brightness.dark,
-              scaffoldBackgroundColor: Sp.bg,
-              colorScheme: const ColorScheme.dark(
-                primary: Sp.focus,
-                surface: Sp.surface,
-                background: Sp.bg,
-              ),
-              focusColor: Sp.focus.withOpacity(0.4),
-              highlightColor: Sp.focus.withOpacity(0.2),
-            ),
-            home: _logged ? const HomeTvScreen() : const LoginTvScreen(),
-          );
-        },
+      child: MaterialApp(
+        title: 'Askaria TV',
+        debugShowCheckedModeBanner: false,
+        themeMode: ThemeMode.dark,
+        darkTheme: ThemeData(
+          useMaterial3: false,
+          brightness: Brightness.dark,
+          scaffoldBackgroundColor: Sp.bg,
+          fontFamily: 'Roboto',
+          colorScheme: ColorScheme.dark(
+            primary: Sp.ac,
+            secondary: Sp.ac2,
+            surface: Sp.surface,
+          ),
+          focusColor: Sp.ac.withValues(alpha: 0.25),
+          highlightColor: Sp.ac.withValues(alpha: 0.15),
+          splashColor: Sp.ac.withValues(alpha: 0.1),
+          textTheme: const TextTheme(
+            bodyLarge:  TextStyle(color: Sp.t1, fontSize: 18),
+            bodyMedium: TextStyle(color: Sp.t2, fontSize: 15),
+            bodySmall:  TextStyle(color: Sp.t3, fontSize: 13),
+          ),
+        ),
+        home: _logged ? const HomeTvScreen() : const LoginTvScreen(),
       ),
     );
   }

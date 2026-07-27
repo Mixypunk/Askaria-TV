@@ -212,91 +212,178 @@ class _LoginTvScreenState extends State<LoginTvScreen>
     return '$m:$s';
   }
 
-  // ────────────────────────────────────────────────────────────────────────────
-  // UI
-  // ────────────────────────────────────────────────────────────────────────────
+
+  // ── UI ────────────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Sp.bg,
       body: Row(
         children: [
-          // ── GAUCHE : Logo ─────────────────────────────────────────────────
+          // ── GAUCHE : Panel Askaria ─────────────────────────────────────────
           Expanded(
-            flex: 4,
+            flex: 5,
             child: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [Sp.bg, Sp.surface],
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
+                  colors: [Color(0xFF1A0A0D), Color(0xFF0D0305)],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                 ),
               ),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ShaderMask(
-                      shaderCallback: (b) => kGrad.createShader(b),
-                      child: const Icon(Icons.tv_rounded,
-                          size: 100, color: Colors.white),
+              child: Stack(
+                children: [
+                  // Cercle décoratif flou en arrière-plan
+                  Positioned(
+                    top: -80,
+                    left: -80,
+                    child: Container(
+                      width: 300,
+                      height: 300,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Sp.ac.withValues(alpha: 0.06),
+                      ),
                     ),
-                    const SizedBox(height: 24),
-                    const Text('Askaria TV',
-                        style: TextStyle(
+                  ),
+                  Positioned(
+                    bottom: -60,
+                    right: -60,
+                    child: Container(
+                      width: 250,
+                      height: 250,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Sp.ac.withValues(alpha: 0.04),
+                      ),
+                    ),
+                  ),
+                  Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Logo
+                        Container(
+                          width: 96,
+                          height: 96,
+                          decoration: BoxDecoration(
+                            color: Sp.ac,
+                            borderRadius: BorderRadius.circular(24),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Sp.ac.withValues(alpha: 0.4),
+                                blurRadius: 40,
+                                spreadRadius: 4,
+                              ),
+                            ],
+                          ),
+                          child: const Icon(Icons.music_note_rounded,
+                              size: 56, color: Colors.white),
+                        ),
+                        const SizedBox(height: 28),
+                        const Text(
+                          'Askaria',
+                          style: TextStyle(
                             fontSize: 48,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white)),
-                    const SizedBox(height: 12),
-                    const Text('Connectez-vous à votre serveur',
-                        style: TextStyle(fontSize: 18, color: Sp.textDim)),
-                  ],
-                ),
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                            letterSpacing: -2,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Votre musique, partout',
+                          style: TextStyle(
+                            fontSize: 17,
+                            color: Sp.t2,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 48),
+                        // Indicateurs de fonctionnalités
+                        ...[
+                          (Icons.wifi_rounded, 'Lecture en réseau local'),
+                          (Icons.cast_rounded, 'Contrôle depuis le mobile'),
+                          (Icons.library_music_rounded, 'Bibliothèque complète'),
+                        ].map((item) => Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(item.$1, color: Sp.ac, size: 18),
+                              const SizedBox(width: 10),
+                              Text(
+                                item.$2,
+                                style: const TextStyle(color: Sp.t2, fontSize: 15),
+                              ),
+                            ],
+                          ),
+                        )),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
 
-          // ── DROITE : Formulaire avec onglets ─────────────────────────────
+          // ── Séparateur ──────────────────────────────────────────────────────
+          Container(width: 1, color: Sp.bd),
+
+          // ── DROITE : Formulaire ──────────────────────────────────────────
           Expanded(
-            flex: 5,
-            child: Column(
-              children: [
-                // Onglets
-                Container(
-                  margin: const EdgeInsets.fromLTRB(60, 40, 60, 0),
-                  decoration: BoxDecoration(
-                    color: Sp.surface,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: TabBar(
-                    controller: _tabCtrl,
-                    indicator: BoxDecoration(
-                      gradient: kGrad,
-                      borderRadius: BorderRadius.circular(8),
+            flex: 6,
+            child: Container(
+              color: Sp.bg,
+              child: Column(
+                children: [
+                  // Onglets
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(52, 44, 52, 0),
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Sp.surface,
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    indicatorSize: TabBarIndicatorSize.tab,
-                    dividerColor: Colors.transparent,
-                    labelColor: Colors.white,
-                    unselectedLabelColor: Sp.textDim,
-                    labelStyle: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.bold),
-                    tabs: const [
-                      Tab(text: 'Email / MDP'),
-                      Tab(text: 'Via l\'app mobile'),
-                    ],
+                    child: TabBar(
+                      controller: _tabCtrl,
+                      indicator: BoxDecoration(
+                        color: Sp.ac,
+                        borderRadius: BorderRadius.circular(7),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Sp.ac.withValues(alpha: 0.3),
+                            blurRadius: 12,
+                          ),
+                        ],
+                      ),
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      dividerColor: Colors.transparent,
+                      labelColor: Colors.white,
+                      unselectedLabelColor: Sp.t2,
+                      labelStyle: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      tabs: const [
+                        Tab(text: 'Email / Mot de passe'),
+                        Tab(text: "Via l'app mobile"),
+                      ],
+                    ),
                   ),
-                ),
-                // Contenu des onglets
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabCtrl,
-                    children: [
-                      _buildClassicLogin(),
-                      _buildMobilePair(),
-                    ],
+                  // Contenu des onglets
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabCtrl,
+                      children: [
+                        _buildClassicLogin(),
+                        _buildMobilePair(),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -306,21 +393,37 @@ class _LoginTvScreenState extends State<LoginTvScreen>
 
   // ── Onglet 1 : Login classique ───────────────────────────────────────────────
   Widget _buildClassicLogin() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 60),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 52),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Erreur
+          const SizedBox(height: 40),
+          const Text(
+            'Connexion',
+            style: TextStyle(
+              color: Sp.t1,
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Connectez-vous à votre serveur Askaria',
+            style: TextStyle(color: Sp.t2, fontSize: 14),
+          ),
+          const SizedBox(height: 32),
+
+          // Bannières
           if (_error != null) ...[
             _ErrorBanner(_error!),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
           ],
-          // Succès test serveur
           if (_serverOk != null) ...[
             _SuccessBanner(_serverOk!),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
           ],
 
           // URL + Tester
@@ -329,14 +432,14 @@ class _LoginTvScreenState extends State<LoginTvScreen>
             children: [
               Expanded(
                 child: _TvTextField(
-                  label: 'URL du Serveur',
+                  label: 'URL du serveur',
                   controller: _urlCtrl,
-                  icon: Icons.link,
+                  icon: Icons.dns_rounded,
                   keyboardType: TextInputType.url,
                   autofocus: true,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               SizedBox(
                 height: 60,
                 child: _TvButton(
@@ -348,26 +451,27 @@ class _LoginTvScreenState extends State<LoginTvScreen>
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           _TvTextField(
-            label: 'Email ou Nom d\'utilisateur',
+            label: 'Email ou nom d\'utilisateur',
             controller: _emailCtrl,
-            icon: Icons.person,
+            icon: Icons.person_outline_rounded,
             keyboardType: TextInputType.emailAddress,
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           _TvTextField(
             label: 'Mot de passe',
             controller: _pwdCtrl,
-            icon: Icons.lock,
+            icon: Icons.lock_outline_rounded,
             obscure: true,
           ),
-          const SizedBox(height: 48),
+          const SizedBox(height: 36),
           _TvButton(
             label: 'Se connecter',
             isLoading: _loading,
             onPressed: _login,
           ),
+          const SizedBox(height: 40),
         ],
       ),
     );
@@ -376,62 +480,64 @@ class _LoginTvScreenState extends State<LoginTvScreen>
   // ── Onglet 2 : Via Mobile ────────────────────────────────────────────────────
   Widget _buildMobilePair() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 60),
+      padding: const EdgeInsets.symmetric(horizontal: 52),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Instructions
           const Text(
-            'Depuis votre app Askaria mobile :',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Sp.textDim, fontSize: 16),
+            'Connexion via mobile',
+            style: TextStyle(
+              color: Sp.t1,
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+            ),
           ),
           const SizedBox(height: 8),
           const Text(
-            'Paramètres → Connecter la TV → Saisir le code',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w600),
+            'Dans votre app Askaria : Paramètres → Connecter la TV',
+            style: TextStyle(color: Sp.t2, fontSize: 14),
           ),
-          const SizedBox(height: 40),
+          const SizedBox(height: 36),
 
-          // ── État : chargement ─────────────────────────────────────────────
+          // Chargement
           if (_codeLoading)
             const Center(
               child: Column(
                 children: [
-                  CircularProgressIndicator(color: Sp.g2, strokeWidth: 2),
+                  CircularProgressIndicator(color: Sp.ac, strokeWidth: 2),
                   SizedBox(height: 16),
-                  Text('Génération du code…',
-                      style: TextStyle(color: Sp.textDim, fontSize: 15)),
+                  Text('Génération du code…', style: TextStyle(color: Sp.t2, fontSize: 15)),
                 ],
               ),
             )
 
-          // ── État : succès ─────────────────────────────────────────────────
+          // Succès
           else if (_pairSuccess)
             Center(
               child: Column(
                 children: [
-                  ShaderMask(
-                    shaderCallback: (b) => kGrad.createShader(b),
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.green.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
                     child: const Icon(Icons.check_circle_rounded,
-                        size: 80, color: Colors.white),
+                        size: 64, color: Colors.green),
                   ),
                   const SizedBox(height: 16),
                   const Text('Connexion réussie !',
                       style: TextStyle(
                           color: Colors.white,
-                          fontSize: 24,
+                          fontSize: 22,
                           fontWeight: FontWeight.bold)),
                 ],
               ),
             )
 
-          // ── État : erreur sans code ────────────────────────────────────────
+          // Erreur sans code
           else if (_pairError != null && _tvCode == null)
             Column(
               children: [
@@ -445,56 +551,54 @@ class _LoginTvScreenState extends State<LoginTvScreen>
               ],
             )
 
-          // ── État : code affiché ───────────────────────────────────────────
+          // Code affiché
           else if (_tvCode != null)
             Column(
               children: [
                 // Code en grand
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 32, vertical: 24),
+                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Sp.g1.withOpacity(0.15),
-                        Sp.g2.withOpacity(0.15),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                        color: Sp.g2.withOpacity(0.4), width: 2),
-                  ),
-                  child: ShaderMask(
-                    shaderCallback: (b) => kGrad.createShader(b),
-                    child: Text(
-                      _fmtCode(_tvCode!),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 72,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 12,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                    color: Sp.ac.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Sp.ac.withValues(alpha: 0.35), width: 2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Sp.ac.withValues(alpha: 0.12),
+                        blurRadius: 24,
+                        spreadRadius: 2,
                       ),
+                    ],
+                  ),
+                  child: Text(
+                    _fmtCode(_tvCode!),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 68,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 14,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
                 const SizedBox(height: 20),
 
-                // Indicateur de polling
+                // Polling indicator
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     SizedBox(
-                      width: 14, height: 14,
+                      width: 13,
+                      height: 13,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Sp.g2.withOpacity(0.7),
+                        color: Sp.ac.withValues(alpha: 0.8),
                       ),
                     ),
                     const SizedBox(width: 10),
                     const Text('En attente de validation…',
-                        style: TextStyle(color: Sp.textDim, fontSize: 14)),
+                        style: TextStyle(color: Sp.t2, fontSize: 14)),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -505,38 +609,35 @@ class _LoginTvScreenState extends State<LoginTvScreen>
                   children: [
                     Icon(
                       Icons.timer_outlined,
-                      color: _secondsLeft < 60
-                          ? Colors.orange
-                          : Sp.textDim,
-                      size: 16,
+                      color: _secondsLeft < 60 ? Colors.orange : Sp.t3,
+                      size: 15,
                     ),
                     const SizedBox(width: 6),
                     Text(
                       'Expire dans ${_fmtTime(_secondsLeft)}',
                       style: TextStyle(
-                        color: _secondsLeft < 60 ? Colors.orange : Sp.textDim,
-                        fontSize: 14,
+                        color: _secondsLeft < 60 ? Colors.orange : Sp.t3,
+                        fontSize: 13,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
                 // Barre de progression
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
                     value: _secondsLeft / 300,
-                    backgroundColor: Sp.surface,
+                    backgroundColor: Sp.surface2,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      _secondsLeft < 60 ? Colors.orange : Sp.g2,
+                      _secondsLeft < 60 ? Colors.orange : Sp.ac,
                     ),
-                    minHeight: 4,
+                    minHeight: 3,
                   ),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
 
-                // Bouton nouveau code
                 _TvButton(
                   label: 'Nouveau code',
                   isLoading: false,
@@ -546,7 +647,7 @@ class _LoginTvScreenState extends State<LoginTvScreen>
               ],
             )
 
-          // ── État initial (ne devrait pas apparaître) ──────────────────────
+          // État initial
           else
             Center(
               child: _TvButton(
@@ -561,25 +662,30 @@ class _LoginTvScreenState extends State<LoginTvScreen>
   }
 }
 
-// ── Banners ───────────────────────────────────────────────────────────────────
+// ── Bannières ─────────────────────────────────────────────────────────────────
 
 class _ErrorBanner extends StatelessWidget {
   final String message;
   const _ErrorBanner(this.message);
+
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     decoration: BoxDecoration(
-      color: Colors.red.withOpacity(0.15),
-      border: Border.all(color: Colors.red.withOpacity(0.5)),
+      color: Colors.red.withValues(alpha: 0.1),
+      border: Border.all(color: Colors.red.withValues(alpha: 0.4)),
       borderRadius: BorderRadius.circular(8),
     ),
     child: Row(
       children: [
-        const Icon(Icons.error_outline, color: Colors.red, size: 20),
+        const Icon(Icons.error_outline_rounded, color: Colors.red, size: 20),
         const SizedBox(width: 10),
-        Expanded(child: Text(message,
-            style: const TextStyle(color: Colors.red, fontSize: 15))),
+        Expanded(
+          child: Text(
+            message,
+            style: const TextStyle(color: Colors.red, fontSize: 14),
+          ),
+        ),
       ],
     ),
   );
@@ -588,20 +694,23 @@ class _ErrorBanner extends StatelessWidget {
 class _SuccessBanner extends StatelessWidget {
   final String message;
   const _SuccessBanner(this.message);
+
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     decoration: BoxDecoration(
-      color: Colors.green.withOpacity(0.15),
-      border: Border.all(color: Colors.green.withOpacity(0.5)),
+      color: Colors.green.withValues(alpha: 0.1),
+      border: Border.all(color: Colors.green.withValues(alpha: 0.4)),
       borderRadius: BorderRadius.circular(8),
     ),
     child: Row(
       children: [
-        const Icon(Icons.check_circle_outline, color: Colors.green, size: 20),
+        const Icon(Icons.check_circle_outline_rounded, color: Colors.green, size: 20),
         const SizedBox(width: 10),
-        Text(message,
-            style: const TextStyle(color: Colors.green, fontSize: 15)),
+        Text(
+          message,
+          style: const TextStyle(color: Colors.green, fontSize: 14),
+        ),
       ],
     ),
   );
@@ -651,7 +760,7 @@ class _TvTextFieldState extends State<_TvTextField> {
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent &&
             (event.logicalKey == LogicalKeyboardKey.select ||
-                event.logicalKey == LogicalKeyboardKey.enter)) {
+             event.logicalKey == LogicalKeyboardKey.enter)) {
           _node.requestFocus();
           SystemChannels.textInput.invokeMethod('TextInput.show');
           return KeyEventResult.handled;
@@ -665,20 +774,26 @@ class _TvTextFieldState extends State<_TvTextField> {
         obscureText: widget.obscure,
         keyboardType: widget.keyboardType,
         textInputAction: TextInputAction.next,
-        style: const TextStyle(fontSize: 18, color: Colors.white),
+        style: const TextStyle(fontSize: 17, color: Sp.t1),
         decoration: InputDecoration(
           labelText: widget.label,
-          labelStyle: const TextStyle(color: Sp.textDim),
-          prefixIcon: Icon(widget.icon, color: Sp.textDim),
+          labelStyle: const TextStyle(color: Sp.t2, fontSize: 14),
+          prefixIcon: Icon(widget.icon, color: Sp.t3, size: 20),
           filled: true,
           fillColor: Sp.surface,
           border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide.none),
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide(color: Sp.bd),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide(color: Sp.bd),
+          ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8),
-            borderSide: const BorderSide(color: Sp.focus, width: 2),
+            borderSide: const BorderSide(color: Sp.ac, width: 2),
           ),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
         ),
       ),
     );
@@ -714,39 +829,37 @@ class _TvButtonState extends State<_TvButton> {
       onTap: widget.isLoading ? null : widget.onPressed,
       borderRadius: BorderRadius.circular(8),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        height: widget.isCompact ? 60 : 64,
+        duration: const Duration(milliseconds: 180),
+        height: widget.isCompact ? 60 : 56,
         padding: widget.isCompact
             ? const EdgeInsets.symmetric(horizontal: 20)
             : EdgeInsets.zero,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
-          gradient: _hasFocus ? kGrad : null,
-          color: _hasFocus ? null : Sp.surface,
-          border:
-              _hasFocus ? Border.all(color: Colors.white, width: 2) : null,
-          boxShadow: _hasFocus
-              ? [
-                  BoxShadow(
-                      color: Sp.g2.withOpacity(0.5),
-                      blurRadius: 15,
-                      spreadRadius: 2)
-                ]
-              : [],
+          color: _hasFocus ? Colors.white : Sp.ac,
+          boxShadow: [
+            BoxShadow(
+              color: Sp.ac.withValues(alpha: _hasFocus ? 0.5 : 0.25),
+              blurRadius: _hasFocus ? 20 : 8,
+            ),
+          ],
         ),
         alignment: Alignment.center,
         child: widget.isLoading
             ? const SizedBox(
-                width: 24,
-                height: 24,
+                width: 22,
+                height: 22,
                 child: CircularProgressIndicator(
-                    color: Colors.white, strokeWidth: 2))
+                  color: Colors.white,
+                  strokeWidth: 2,
+                ),
+              )
             : Text(
                 widget.label,
                 style: TextStyle(
-                  fontSize: widget.isCompact ? 16 : 20,
-                  fontWeight: FontWeight.bold,
-                  color: _hasFocus ? Colors.white : Sp.textDim,
+                  fontSize: widget.isCompact ? 15 : 17,
+                  fontWeight: FontWeight.w700,
+                  color: _hasFocus ? Sp.bg : Colors.white,
                 ),
               ),
       ),

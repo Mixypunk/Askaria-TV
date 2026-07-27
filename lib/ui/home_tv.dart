@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 import '../core/services/api_service.dart';
 import '../core/models/album.dart';
@@ -17,35 +18,33 @@ import 'search_tv.dart';
 import 'player_tv.dart';
 import 'artists_tv.dart';
 import 'favourites_tv.dart';
-
 import 'genres_tv.dart';
 import 'decades_tv.dart';
 import 'history_tv.dart';
 import 'stats_tv.dart';
 import 'profile_tv.dart';
+import 'playlist_tv.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
-// Navigation
+// Sections de navigation (simplifiées Spotify-style)
 // ══════════════════════════════════════════════════════════════════════════════
-enum _TvSection { home, search, albums, artists, genres, decades, playlists, favourites, history, stats, profile, settings }
-
-const _navItems = [
-  (_TvSection.home,       Icons.home_rounded,         'Accueil'),
-  (_TvSection.search,     Icons.search_rounded,        'Recherche'),
-  (_TvSection.albums,     Icons.album_rounded,         'Albums'),
-  (_TvSection.artists,    Icons.person_rounded,        'Artistes'),
-  (_TvSection.genres,     Icons.category_rounded,      'Genres'),
-  (_TvSection.decades,    Icons.date_range_rounded,    'Décennies'),
-  (_TvSection.playlists,  Icons.queue_music_rounded,   'Playlists'),
-  (_TvSection.favourites, Icons.favorite_rounded,      'Favoris'),
-  (_TvSection.history,    Icons.history_rounded,       'Historique'),
-  (_TvSection.stats,      Icons.bar_chart_rounded,     'Statistiques'),
-  (_TvSection.profile,    Icons.person_rounded,        'Profil'),
-  (_TvSection.settings,   Icons.settings_rounded,      'Paramètres'),
-];
+enum _TvSection {
+  home,
+  search,
+  library,        // sous-section : albums, artistes, genres, playlists, favoris
+  settings,
+  // sous-sections de bibliothèque
+  albums,
+  artists,
+  genres,
+  decades,
+  playlists,
+  favourites,
+  history,
+}
 
 // ══════════════════════════════════════════════════════════════════════════════
-// HomeTvScreen — root screen
+// HomeTvScreen — écran racine avec shell Spotify
 // ══════════════════════════════════════════════════════════════════════════════
 class HomeTvScreen extends StatefulWidget {
   const HomeTvScreen({super.key});
@@ -57,7 +56,7 @@ class _HomeTvScreenState extends State<HomeTvScreen> {
   _TvSection _section = _TvSection.home;
   final _rootFocus = FocusNode(debugLabel: 'HomeTvRoot');
 
-  // Home data
+  // Données home
   List<Album>    _recentAlbums    = [];
   List<Song>     _recentHistory   = [];
   List<Artist>   _topArtists      = [];
@@ -79,7 +78,7 @@ class _HomeTvScreenState extends State<HomeTvScreen> {
 
   Future<void> _loadHomeData() async {
     setState(() => _loadingHome = true);
-    final playerRef = context.read<PlayerProvider>(); // capture before async gap
+    final playerRef = context.read<PlayerProvider>();
     try {
       final api = SwingApiService();
       final results = await Future.wait([
@@ -117,6 +116,7 @@ class _HomeTvScreenState extends State<HomeTvScreen> {
           onGoSection:     (s) => setState(() => _section = s),
         );
       case _TvSection.search:     return const SearchTvScreen();
+      case _TvSection.library:    return _LibraryHub(onGoSection: (s) => setState(() => _section = s));
       case _TvSection.albums:     return const AlbumsTvSection();
       case _TvSection.artists:    return const ArtistsTvSection();
       case _TvSection.genres:     return const GenresTvScreen();
@@ -124,8 +124,6 @@ class _HomeTvScreenState extends State<HomeTvScreen> {
       case _TvSection.playlists:  return const LibraryTvScreen();
       case _TvSection.favourites: return const FavouritesTvSection();
       case _TvSection.history:    return const HistoryTvScreen();
-      case _TvSection.stats:      return const StatsTvScreen();
-      case _TvSection.profile:    return const ProfileTvScreen();
       case _TvSection.settings:   return const SettingsTvScreen();
     }
   }
@@ -135,43 +133,43 @@ class _HomeTvScreenState extends State<HomeTvScreen> {
     return Scaffold(
       backgroundColor: Sp.bg,
       body: Focus(
-        // FocusNode PERSISTANT (dans l'état) — pas recréé à chaque rebuild
         focusNode: _rootFocus,
         autofocus: true,
         onKeyEvent: (_, event) {
           if (event is! KeyDownEvent) return KeyEventResult.ignored;
-          // Bouton Back universel (Android TV + Xiaomi + Amazon Fire)
           if (event.logicalKey == LogicalKeyboardKey.goBack ||
               event.logicalKey == LogicalKeyboardKey.escape  ||
               event.logicalKey == LogicalKeyboardKey.browserBack) {
-            if (_section != _TvSection.home) {
+            // Retour vers home ou vers library si sous-section
+            if ([_TvSection.albums, _TvSection.artists, _TvSection.genres,
+                 _TvSection.decades, _TvSection.playlists, _TvSection.favourites,
+                 _TvSection.history].contains(_section)) {
+              setState(() => _section = _TvSection.library);
+              return KeyEventResult.handled;
+            } else if (_section != _TvSection.home) {
               setState(() => _section = _TvSection.home);
               return KeyEventResult.handled;
             }
           }
           return KeyEventResult.ignored;
         },
-        child: Column(
+        child: Row(
           children: [
-            // ── Main area (sidebar + content) ─────────────────────────────
+            // ── Sidebar Spotify-style (fixe 220px) ─────────────────────────
+            _SpotifySidebar(
+              current: _section,
+              onSelect: (s) => setState(() => _section = s),
+            ),
+            // ── Zone contenu ────────────────────────────────────────────────
             Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: Column(
                 children: [
-                  // Sidebar — toujours 82px, icônes uniquement
-                  _TvSidebar(
-                    current: _section,
-                    onSelect: (s) => setState(() => _section = s),
-                  ),
-                  // Content
-                  Expanded(
-                    child: ClipRect(child: _buildContent()),
-                  ),
+                  Expanded(child: ClipRect(child: _buildContent())),
+                  // Mini-player bas de page
+                  const _BottomMiniPlayer(),
                 ],
               ),
             ),
-            // ── Mini player (barre fixe au bas de l'écran) ────────────────
-            const _BottomPlayerBar(),
           ],
         ),
       ),
@@ -180,109 +178,188 @@ class _HomeTvScreenState extends State<HomeTvScreen> {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-// _TvSidebar — icônes uniquement, label en tooltip sur focus
+// _SpotifySidebar — sidebar fixe 220px style Spotify
 // ══════════════════════════════════════════════════════════════════════════════
-class _TvSidebar extends StatelessWidget {
+class _SpotifySidebar extends StatelessWidget {
   final _TvSection current;
   final ValueChanged<_TvSection> onSelect;
 
-  const _TvSidebar({required this.current, required this.onSelect});
+  const _SpotifySidebar({required this.current, required this.onSelect});
+
+  bool _isLibrarySection(_TvSection s) =>
+      s == _TvSection.library || s == _TvSection.albums ||
+      s == _TvSection.artists || s == _TvSection.genres ||
+      s == _TvSection.decades || s == _TvSection.playlists ||
+      s == _TvSection.favourites || s == _TvSection.history;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 82,
-      color: Sp.surface,
+      width: 220,
+      decoration: BoxDecoration(
+        color: Sp.surface,
+        border: Border(right: BorderSide(color: Sp.bd)),
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Logo
+          // ── Logo Askaria ────────────────────────────────────────────────
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: ShaderMask(
-              shaderCallback: (r) => kGrad.createShader(r),
-              child: const Icon(Icons.tv_rounded, color: Colors.white, size: 36),
+            padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: Sp.ac,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.music_note_rounded, color: Colors.white, size: 22),
+                ),
+                const SizedBox(width: 12),
+                const Text(
+                  'Askaria',
+                  style: TextStyle(
+                    color: Sp.t1,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+              ],
             ),
           ),
-          const Divider(color: Colors.white10, height: 1),
-          const SizedBox(height: 8),
-          // Nav items — autofocus sur le premier
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              children: _navItems.asMap().entries.map((e) {
-                final index = e.key;
-                final item  = e.value;
-                return _SidebarItem(
-                  icon: item.$2,
-                  label: item.$3,
-                  active: current == item.$1,
-                  autoFocus: index == 0,   // ← autofocus sur Accueil
-                  onSelect: () => onSelect(item.$1),
-                );
-              }).toList(),
+
+          // ── Navigation principale ───────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Column(
+              children: [
+                _SidebarNavItem(
+                  icon: Icons.home_rounded,
+                  label: 'Accueil',
+                  active: current == _TvSection.home,
+                  autoFocus: true,
+                  onSelect: () => onSelect(_TvSection.home),
+                ),
+                _SidebarNavItem(
+                  icon: Icons.search_rounded,
+                  label: 'Recherche',
+                  active: current == _TvSection.search,
+                  onSelect: () => onSelect(_TvSection.search),
+                ),
+                _SidebarNavItem(
+                  icon: Icons.library_music_rounded,
+                  label: 'Bibliothèque',
+                  active: _isLibrarySection(current),
+                  onSelect: () => onSelect(_TvSection.library),
+                ),
+              ],
             ),
           ),
+
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            child: Divider(color: Sp.bd, height: 1),
+          ),
+          const SizedBox(height: 12),
+
+          // ── Navigation secondaire ───────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Column(
+              children: [
+                _SidebarNavItem(
+                  icon: Icons.settings_rounded,
+                  label: 'Paramètres',
+                  active: current == _TvSection.settings,
+                  onSelect: () => onSelect(_TvSection.settings),
+                ),
+              ],
+            ),
+          ),
+
+          const Spacer(),
+
+          // ── Mini-player en bas de sidebar ───────────────────────────────
+          const _SidebarMiniPlayer(),
+          const SizedBox(height: 16),
         ],
       ),
     );
   }
 }
 
-class _SidebarItem extends StatefulWidget {
+// ── Item de navigation sidebar ─────────────────────────────────────────────────
+class _SidebarNavItem extends StatefulWidget {
   final IconData icon;
-  final String   label;
-  final bool     active;
-  final bool     autoFocus;
+  final String label;
+  final bool active;
+  final bool autoFocus;
   final VoidCallback onSelect;
-  const _SidebarItem({
-    required this.icon, required this.label,
-    required this.active, required this.onSelect,
+
+  const _SidebarNavItem({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onSelect,
     this.autoFocus = false,
   });
+
   @override
-  State<_SidebarItem> createState() => _SidebarItemState();
+  State<_SidebarNavItem> createState() => _SidebarNavItemState();
 }
-class _SidebarItemState extends State<_SidebarItem> {
+
+class _SidebarNavItemState extends State<_SidebarNavItem> {
   bool _hasFocus = false;
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.active
-        ? Sp.focus
-        : (_hasFocus ? Colors.white : Sp.textDim);
+    final textColor = widget.active
+        ? Colors.white
+        : (_hasFocus ? Colors.white : Sp.t2);
 
-    return Tooltip(
-      message: widget.label,
-      preferBelow: false,
-      verticalOffset: 0,
-      decoration: BoxDecoration(
-        color: const Color(0xFF2A2A3A),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      textStyle: const TextStyle(color: Colors.white, fontSize: 14),
-      child: Focus(
-        autofocus: widget.autoFocus,   // ← premier item reçoit le focus
-        onFocusChange: (f) => setState(() => _hasFocus = f),
-        onKeyEvent: (_, event) => handleDpadSelect(event, widget.onSelect),
-        child: GestureDetector(
-          onTap: widget.onSelect,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            decoration: BoxDecoration(
-              color: widget.active
-                  ? Sp.focus.withOpacity(0.15)
-                  : (_hasFocus ? Colors.white.withOpacity(0.08) : Colors.transparent),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: _hasFocus ? Colors.white : Colors.transparent,
-                width: 1.5,
+    return Focus(
+      autofocus: widget.autoFocus,
+      onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onSelect),
+      child: GestureDetector(
+        onTap: widget.onSelect,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          margin: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            color: widget.active
+                ? Sp.ac.withValues(alpha: 0.12)
+                : (_hasFocus ? Colors.white.withValues(alpha: 0.06) : Colors.transparent),
+            borderRadius: BorderRadius.circular(8),
+            border: Border(
+              left: BorderSide(
+                color: widget.active ? Sp.ac : Colors.transparent,
+                width: 3,
               ),
             ),
-            child: Center(
-              child: Icon(widget.icon, color: color, size: 28),
-            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                widget.icon,
+                size: 22,
+                color: widget.active ? Sp.ac : textColor,
+              ),
+              const SizedBox(width: 14),
+              Text(
+                widget.label,
+                style: TextStyle(
+                  color: textColor,
+                  fontSize: 15,
+                  fontWeight: widget.active ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -290,15 +367,14 @@ class _SidebarItemState extends State<_SidebarItem> {
   }
 }
 
-// ══════════════════════════════════════════════════════════════════════════════
-// _BottomPlayerBar — barre de lecture fixe en bas (si musique en cours)
-// ══════════════════════════════════════════════════════════════════════════════
-class _BottomPlayerBar extends StatefulWidget {
-  const _BottomPlayerBar();
+// ── Mini-player sidebar compact ────────────────────────────────────────────────
+class _SidebarMiniPlayer extends StatefulWidget {
+  const _SidebarMiniPlayer();
   @override
-  State<_BottomPlayerBar> createState() => _BottomPlayerBarState();
+  State<_SidebarMiniPlayer> createState() => _SidebarMiniPlayerState();
 }
-class _BottomPlayerBarState extends State<_BottomPlayerBar> {
+
+class _SidebarMiniPlayerState extends State<_SidebarMiniPlayer> {
   bool _hasFocus = false;
 
   void _openPlayer() {
@@ -312,7 +388,138 @@ class _BottomPlayerBarState extends State<_BottomPlayerBar> {
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerProvider>();
-    final song   = player.currentSong;
+    final song = player.currentSong;
+    if (song == null) return const SizedBox.shrink();
+
+    final artwork = '${SwingApiService().baseUrl}/img/thumbnail/${song.image ?? song.hash}';
+
+    return Focus(
+      onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, _openPlayer),
+      child: GestureDetector(
+        onTap: _openPlayer,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          margin: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: _hasFocus ? Sp.surface3 : Sp.surface2,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: _hasFocus ? Colors.white : Colors.transparent,
+              width: 2,
+            ),
+            boxShadow: _hasFocus
+                ? [BoxShadow(color: Sp.ac.withValues(alpha: 0.25), blurRadius: 16)]
+                : [],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: TvArtworkImage(url: artwork, size: 42),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Sp.t1,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          song.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Sp.t2, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (player.isPlaying)
+                    const Icon(Icons.graphic_eq_rounded, color: Sp.ac, size: 16)
+                  else
+                    const Icon(Icons.music_note_rounded, color: Sp.t3, size: 16),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // Barre de progression
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: player.progress.clamp(0.0, 1.0),
+                  backgroundColor: Colors.white.withValues(alpha: 0.08),
+                  valueColor: AlwaysStoppedAnimation<Color>(Sp.ac),
+                  minHeight: 2,
+                ),
+              ),
+              const SizedBox(height: 8),
+              // Contrôles
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  TvIconButton(
+                    icon: Icons.skip_previous_rounded,
+                    onTap: player.previous,
+                    size: 18,
+                    color: Sp.t2,
+                  ),
+                  TvPlayButton(
+                    isPlaying: player.isPlaying,
+                    onTap: player.playPause,
+                    size: 34,
+                  ),
+                  TvIconButton(
+                    icon: Icons.skip_next_rounded,
+                    onTap: player.next,
+                    size: 18,
+                    color: Sp.t2,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// _BottomMiniPlayer — barre de lecture fixe en bas du contenu
+// ══════════════════════════════════════════════════════════════════════════════
+class _BottomMiniPlayer extends StatefulWidget {
+  const _BottomMiniPlayer();
+  @override
+  State<_BottomMiniPlayer> createState() => _BottomMiniPlayerState();
+}
+
+class _BottomMiniPlayerState extends State<_BottomMiniPlayer> {
+  bool _hasFocus = false;
+
+  void _openPlayer() {
+    Navigator.of(context).push(PageRouteBuilder(
+      pageBuilder: (_, __, ___) => const PlayerTvScreen(),
+      transitionsBuilder: (_, anim, __, child) =>
+          FadeTransition(opacity: anim, child: child),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerProvider>();
+    final song = player.currentSong;
     if (song == null) return const SizedBox.shrink();
 
     final artwork = '${SwingApiService().baseUrl}/img/thumbnail/${song.image ?? song.hash}';
@@ -324,17 +531,17 @@ class _BottomPlayerBarState extends State<_BottomPlayerBar> {
         onTap: _openPlayer,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          height: 72,
+          height: 70,
           decoration: BoxDecoration(
-            color: _hasFocus ? const Color(0xFF252535) : const Color(0xFF1C1C28),
+            color: _hasFocus ? Sp.surface3 : Sp.surface2,
             border: Border(
               top: BorderSide(
-                color: _hasFocus ? Sp.focus : Colors.white12,
+                color: _hasFocus ? Colors.white.withValues(alpha: 0.25) : Sp.bd,
                 width: _hasFocus ? 2 : 1,
               ),
             ),
             boxShadow: _hasFocus
-                ? [BoxShadow(color: Sp.focus.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, -4))]
+                ? [BoxShadow(color: Sp.ac.withValues(alpha: 0.2), blurRadius: 20, offset: const Offset(0, -4))]
                 : [],
           ),
           child: Padding(
@@ -344,9 +551,9 @@ class _BottomPlayerBarState extends State<_BottomPlayerBar> {
                 // Artwork
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
-                  child: TvArtworkImage(url: artwork, size: 48),
+                  child: TvArtworkImage(url: artwork, size: 46),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 14),
                 // Titre + artiste
                 Expanded(
                   child: Column(
@@ -358,7 +565,7 @@ class _BottomPlayerBarState extends State<_BottomPlayerBar> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: Sp.t1,
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
                         ),
@@ -368,55 +575,35 @@ class _BottomPlayerBarState extends State<_BottomPlayerBar> {
                         song.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Sp.textDim, fontSize: 13),
+                        style: const TextStyle(color: Sp.t2, fontSize: 13),
                       ),
                     ],
                   ),
                 ),
-                // Contrôles rapides
-                _BarControl(
-                  icon: Icons.skip_previous_rounded,
-                  onTap: player.previous,
-                ),
+                // Contrôles
+                TvIconButton(icon: Icons.skip_previous_rounded, onTap: player.previous, size: 22),
                 const SizedBox(width: 4),
-                _BarControl(
-                  icon: player.isPlaying
-                      ? Icons.pause_circle_filled_rounded
-                      : Icons.play_circle_filled_rounded,
-                  onTap: player.playPause,
-                  size: 36,
-                  accent: true,
-                ),
+                TvPlayButton(isPlaying: player.isPlaying, onTap: player.playPause, size: 38),
                 const SizedBox(width: 4),
-                _BarControl(
-                  icon: Icons.skip_next_rounded,
-                  onTap: player.next,
-                ),
+                TvIconButton(icon: Icons.skip_next_rounded, onTap: player.next, size: 22),
                 const SizedBox(width: 20),
-                // Barre de progression verticale
+                // Barre de progression
                 SizedBox(
-                  width: 200,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: LinearProgressIndicator(
-                          value: player.progress.clamp(0.0, 1.0),
-                          backgroundColor: Colors.white12,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            _hasFocus ? Colors.white : Sp.focus),
-                          minHeight: 3,
-                        ),
-                      ),
-                    ],
+                  width: 180,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: player.progress.clamp(0.0, 1.0),
+                      backgroundColor: Colors.white.withValues(alpha: 0.1),
+                      valueColor: AlwaysStoppedAnimation<Color>(Sp.ac),
+                      minHeight: 3,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 16),
-                // Icône ouverture player
                 Icon(
                   Icons.keyboard_arrow_up_rounded,
-                  color: _hasFocus ? Colors.white : Sp.textDim,
+                  color: _hasFocus ? Colors.white : Sp.t3,
                   size: 20,
                 ),
               ],
@@ -428,40 +615,8 @@ class _BottomPlayerBarState extends State<_BottomPlayerBar> {
   }
 }
 
-class _BarControl extends StatefulWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  final double size;
-  final bool accent;
-  const _BarControl({required this.icon, required this.onTap,
-      this.size = 26, this.accent = false});
-  @override State<_BarControl> createState() => _BarControlState();
-}
-class _BarControlState extends State<_BarControl> {
-  bool _hasFocus = false;
-  @override
-  Widget build(BuildContext context) {
-    return Focus(
-      onFocusChange: (f) => setState(() => _hasFocus = f),
-      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Icon(
-            widget.icon,
-            size: widget.size,
-            color: _hasFocus ? Colors.white
-                : (widget.accent ? Sp.focus : Sp.textDim),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // ══════════════════════════════════════════════════════════════════════════════
-// _HomeContent — page d'accueil
+// _HomeContent — page d'accueil avec sections horizontales
 // ══════════════════════════════════════════════════════════════════════════════
 class _HomeContent extends StatelessWidget {
   final List<Album>    recentAlbums;
@@ -487,106 +642,126 @@ class _HomeContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (loading) {
-      return const Center(child: CircularProgressIndicator(color: Sp.focus));
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const CircularProgressIndicator(color: Sp.ac, strokeWidth: 2),
+            const SizedBox(height: 16),
+            Text('Chargement...', style: TextStyle(color: Sp.t2, fontSize: 14)),
+          ],
+        ),
+      );
     }
 
+    final api = SwingApiService();
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(32, 28, 32, 16),
+      padding: const EdgeInsets.fromLTRB(32, 32, 32, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Titre + refresh
-          Row(children: [
-            const Expanded(
-              child: Text('Bonne écoute 🎵',
-                style: TextStyle(color: Colors.white, fontSize: 28,
-                    fontWeight: FontWeight.w900, letterSpacing: -0.5)),
-            ),
-            _RefreshBtn(onTap: onRefresh),
-          ]),
-          const SizedBox(height: 24),
-
-          // ── Récemment écouté (petites chips 2 colonnes) ──────────────────
-          if (recentHistory.isNotEmpty) ...[
-            TvSectionHeader(title: '▶  Récemment écouté'),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 4.5,
+          // ── En-tête ──────────────────────────────────────────────────────
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Bonjour 👋',
+                  style: TextStyle(
+                    color: Sp.t1,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1,
+                  ),
+                ),
               ),
-              itemCount: recentHistory.length.clamp(0, 8),
-              itemBuilder: (ctx, i) => _RecentHistoryChip(song: recentHistory[i]),
-            ),
-            const SizedBox(height: 28),
+              _RefreshBtn(onTap: onRefresh),
+            ],
+          ),
+          const SizedBox(height: 32),
+
+          // ── Récemment écouté (chips 2 colonnes) ─────────────────────────
+          if (recentHistory.isNotEmpty) ...[
+            const TvSectionHeader(title: 'Récemment écouté'),
+            _RecentGrid(songs: recentHistory),
+            const SizedBox(height: 40),
           ],
 
-          // ── Albums (scrolling horizontal) ──────────────────────────────
-          if (recentAlbums.isNotEmpty) ...[
-            TvSectionHeader(
-              title: '💿  Albums',
-              onSeeAll: () => onGoSection(_TvSection.albums),
+          // ── Albums ───────────────────────────────────────────────────────
+          if (recentAlbums.isNotEmpty)
+            TvHorizontalSection(
+              title: 'Vos albums',
+              onViewAll: () => onGoSection(_TvSection.albums),
+              items: recentAlbums.take(10).map((album) {
+                final url = '${api.baseUrl}/img/thumbnail/${album.image}';
+                return TvCard(
+                  imageUrl: url,
+                  title: album.title,
+                  subtitle: album.artist,
+                  size: 160,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => AlbumTvScreen(album: album)),
+                  ),
+                );
+              }).toList(),
             ),
-            TvHorizontalList(
-              height: 200,
-              itemCount: recentAlbums.length.clamp(0, 12),
-              itemBuilder: (ctx, i) => _HomeAlbumCard(album: recentAlbums[i]),
-            ),
-            const SizedBox(height: 28),
-          ],
 
-          // ── Artistes (scrolling horizontal) ────────────────────────────
-          if (topArtists.isNotEmpty) ...[
-            TvSectionHeader(
-              title: '🎤  Artistes',
-              onSeeAll: () => onGoSection(_TvSection.artists),
+          // ── Artistes ─────────────────────────────────────────────────────
+          if (topArtists.isNotEmpty)
+            TvHorizontalSection(
+              title: 'Artistes populaires',
+              onViewAll: () => onGoSection(_TvSection.artists),
+              items: topArtists.take(10).map((artist) {
+                final url = '${api.baseUrl}/img/artist/small/${artist.hash}.webp';
+                return TvCard(
+                  imageUrl: url,
+                  title: artist.name,
+                  subtitle: '',
+                  size: 140,
+                  circular: true,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => ArtistDetailTvScreen(artist: artist)),
+                  ),
+                );
+              }).toList(),
             ),
-            TvHorizontalList(
-              height: 160,
-              itemCount: topArtists.length.clamp(0, 10),
-              itemBuilder: (ctx, i) => _HomeArtistCard(artist: topArtists[i]),
-            ),
-            const SizedBox(height: 28),
-          ],
 
-          // ── Playlists + Favoris côte à côte ────────────────────────────
+          // ── Playlists + Favoris ───────────────────────────────────────────
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (recentPlaylists.isNotEmpty)
-                Expanded(child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TvSectionHeader(
-                      title: '🎵  Playlists',
-                      onSeeAll: () => onGoSection(_TvSection.playlists),
-                    ),
-                    ...recentPlaylists.take(5).map((pl) => _HomePlaylistTile(playlist: pl)),
-                  ],
-                )),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TvSectionHeader(
+                        title: 'Playlists',
+                        onViewAll: () => onGoSection(_TvSection.playlists),
+                      ),
+                      ...recentPlaylists.take(5).map((pl) => _PlaylistTile(playlist: pl)),
+                    ],
+                  ),
+                ),
               if (recentPlaylists.isNotEmpty && favourites.isNotEmpty)
-                const SizedBox(width: 24),
+                const SizedBox(width: 28),
               if (favourites.isNotEmpty)
-                Expanded(child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TvSectionHeader(
-                      title: '❤️  Favoris',
-                      onSeeAll: () => onGoSection(_TvSection.favourites),
-                    ),
-                    ...favourites.take(5).toList().asMap().entries.map((e) {
-                      final song = e.value;
-                      return _HomeFavTile(
-                        song: song,
-                        queue: favourites,
-                        index: e.key,
-                      );
-                    }),
-                  ],
-                )),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TvSectionHeader(
+                        title: 'Favoris',
+                        onViewAll: () => onGoSection(_TvSection.favourites),
+                      ),
+                      ...favourites.take(5).toList().asMap().entries.map((e) {
+                        return _FavTile(song: e.value, queue: favourites, index: e.key);
+                      }),
+                    ],
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 20),
@@ -596,165 +771,181 @@ class _HomeContent extends StatelessWidget {
   }
 }
 
-// ── Chip écoutes récentes ──────────────────────────────────────────────────────
-class _RecentHistoryChip extends StatefulWidget {
-  final Song song;
-  const _RecentHistoryChip({required this.song});
-  @override State<_RecentHistoryChip> createState() => _RecentHistoryChipState();
-}
-class _RecentHistoryChipState extends State<_RecentHistoryChip> {
-  bool _hasFocus = false;
+// ── Grille récemment écouté ────────────────────────────────────────────────────
+class _RecentGrid extends StatelessWidget {
+  final List<Song> songs;
+  const _RecentGrid({required this.songs});
+
   @override
   Widget build(BuildContext context) {
-    final artwork = '${SwingApiService().baseUrl}/img/thumbnail/${widget.song.image ?? widget.song.hash}';
-    final player  = context.read<PlayerProvider>();
+    final items = songs.take(8).toList();
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 4.2,
+      ),
+      itemCount: items.length,
+      itemBuilder: (_, i) => _RecentChip(song: items[i], autoFocus: i == 0),
+    );
+  }
+}
+
+class _RecentChip extends StatefulWidget {
+  final Song song;
+  final bool autoFocus;
+  const _RecentChip({required this.song, this.autoFocus = false});
+  @override
+  State<_RecentChip> createState() => _RecentChipState();
+}
+
+class _RecentChipState extends State<_RecentChip> {
+  bool _hasFocus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final api = SwingApiService();
+    final artwork = '${api.baseUrl}/img/thumbnail/${widget.song.image ?? widget.song.hash}';
+    final player = context.read<PlayerProvider>();
     final isPlaying = context.watch<PlayerProvider>().currentSong?.hash == widget.song.hash;
 
     return Focus(
+      autofocus: widget.autoFocus,
       onFocusChange: (f) => setState(() => _hasFocus = f),
       onKeyEvent: (_, event) => handleDpadSelect(event, () => player.playSong(widget.song)),
       child: GestureDetector(
         onTap: () => player.playSong(widget.song),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: _hasFocus
-                ? Colors.white.withOpacity(0.12)
-                : (isPlaying ? Sp.focus.withOpacity(0.15) : Sp.surface),
-            borderRadius: BorderRadius.circular(10),
+                ? Sp.surface4
+                : (isPlaying ? Sp.ac.withValues(alpha: 0.12) : Sp.surface2),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: _hasFocus ? Colors.white : (isPlaying ? Sp.focus : Colors.transparent),
+              color: _hasFocus ? Colors.white : (isPlaying ? Sp.ac : Colors.transparent),
               width: 2,
             ),
           ),
-          child: Row(children: [
-            TvArtworkImage(url: artwork, size: 44, borderRadius: BorderRadius.circular(6)),
-            const SizedBox(width: 10),
-            Expanded(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(widget.song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-                Text(widget.song.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Sp.textDim, fontSize: 11)),
-              ],
-            )),
-            if (isPlaying)
-              const Icon(Icons.graphic_eq_rounded, color: Sp.focus, size: 16),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Carte album ────────────────────────────────────────────────────────────────
-class _HomeAlbumCard extends StatelessWidget {
-  final Album album;
-  const _HomeAlbumCard({required this.album});
-  @override
-  Widget build(BuildContext context) {
-    final url = '${SwingApiService().baseUrl}/img/thumbnail/${album.image}';
-    return TvFocusCard(
-      width: 150,
-      onTap: () => Navigator.push(context,
-          MaterialPageRoute(builder: (_) => AlbumTvScreen(album: album))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TvArtworkImage(url: url, size: 150, borderRadius: BorderRadius.zero,
-            fallbackIcon: Icons.album_rounded),
-        Container(
-          width: 150,
-          color: Sp.surface,
-          padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(album.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-            Text(album.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Sp.textDim, fontSize: 11)),
-          ]),
-        ),
-      ]),
-    );
-  }
-}
-
-// ── Carte artiste ──────────────────────────────────────────────────────────────
-class _HomeArtistCard extends StatelessWidget {
-  final Artist artist;
-  const _HomeArtistCard({required this.artist});
-  @override
-  Widget build(BuildContext context) {
-    final url = '${SwingApiService().baseUrl}/img/artist/small/${artist.hash}.webp';
-    return TvFocusCard(
-      width: 120,
-      onTap: () => Navigator.push(context,
-          MaterialPageRoute(builder: (_) => ArtistDetailTvScreen(artist: artist))),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          ClipOval(child: TvArtworkImage(url: url, size: 100, fallbackIcon: Icons.person_rounded)),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(artist.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: const BorderRadius.horizontal(left: Radius.circular(6)),
+                child: TvArtworkImage(url: artwork, size: 52),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: isPlaying ? Sp.ac : Sp.t1,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      widget.song.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Sp.t2, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+              if (isPlaying)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Icon(Icons.graphic_eq_rounded, color: Sp.ac, size: 16),
+                ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-// ── Tuile playlist (liste compacte) ───────────────────────────────────────────
-class _HomePlaylistTile extends StatefulWidget {
+// ── Tuile playlist ─────────────────────────────────────────────────────────────
+class _PlaylistTile extends StatefulWidget {
   final Playlist playlist;
-  const _HomePlaylistTile({required this.playlist});
-  @override State<_HomePlaylistTile> createState() => _HomePlaylistTileState();
+  const _PlaylistTile({required this.playlist});
+  @override
+  State<_PlaylistTile> createState() => _PlaylistTileState();
 }
-class _HomePlaylistTileState extends State<_HomePlaylistTile> {
+
+class _PlaylistTileState extends State<_PlaylistTile> {
   bool _hasFocus = false;
+
   @override
   Widget build(BuildContext context) {
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
       onKeyEvent: (_, event) => handleDpadSelect(event, () => Navigator.push(
-          context, MaterialPageRoute(builder: (_) => PlaylistDetailTvScreen(playlist: widget.playlist)))),
+        context,
+        MaterialPageRoute(builder: (_) => PlaylistDetailTvScreen(playlist: widget.playlist)),
+      )),
       child: GestureDetector(
-        onTap: () => Navigator.push(context,
-            MaterialPageRoute(builder: (_) => PlaylistDetailTvScreen(playlist: widget.playlist))),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => PlaylistDetailTvScreen(playlist: widget.playlist)),
+        ),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: _hasFocus ? Colors.white.withOpacity(0.1) : Sp.surface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: _hasFocus ? Colors.white : Colors.transparent, width: 2),
-          ),
-          child: Row(children: [
-            Container(
-              width: 44, height: 44,
-              decoration: BoxDecoration(
-                color: Sp.focus.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(Icons.queue_music_rounded, color: Sp.focus, size: 24),
+            color: _hasFocus ? Sp.surface3 : Sp.surface2,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: _hasFocus ? Colors.white : Colors.transparent,
+              width: 2,
             ),
-            const SizedBox(width: 12),
-            Expanded(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.playlist.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
-                Text('${widget.playlist.trackCount} titres',
-                    style: const TextStyle(color: Sp.textDim, fontSize: 12)),
-              ],
-            )),
-            Icon(Icons.chevron_right_rounded, color: _hasFocus ? Colors.white : Sp.textDim, size: 20),
-          ]),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Sp.ac.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Icon(Icons.queue_music_rounded, color: Sp.ac, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.playlist.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Sp.t1, fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      '${widget.playlist.trackCount} titres',
+                      style: const TextStyle(color: Sp.t2, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: _hasFocus ? Colors.white : Sp.t3,
+                size: 20,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -762,15 +953,18 @@ class _HomePlaylistTileState extends State<_HomePlaylistTile> {
 }
 
 // ── Tuile favori ───────────────────────────────────────────────────────────────
-class _HomeFavTile extends StatefulWidget {
+class _FavTile extends StatefulWidget {
   final Song song;
   final List<Song> queue;
   final int index;
-  const _HomeFavTile({required this.song, required this.queue, required this.index});
-  @override State<_HomeFavTile> createState() => _HomeFavTileState();
+  const _FavTile({required this.song, required this.queue, required this.index});
+  @override
+  State<_FavTile> createState() => _FavTileState();
 }
-class _HomeFavTileState extends State<_HomeFavTile> {
+
+class _FavTileState extends State<_FavTile> {
   bool _hasFocus = false;
+
   @override
   Widget build(BuildContext context) {
     final player = context.read<PlayerProvider>();
@@ -787,35 +981,62 @@ class _HomeFavTileState extends State<_HomeFavTile> {
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: _hasFocus ? Colors.white.withOpacity(0.1)
-                : (isPlaying ? Sp.focus.withOpacity(0.1) : Sp.surface),
-            borderRadius: BorderRadius.circular(10),
+            color: _hasFocus ? Sp.surface3 : (isPlaying ? Sp.ac.withValues(alpha: 0.08) : Sp.surface2),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: _hasFocus ? Colors.white : (isPlaying ? Sp.focus : Colors.transparent),
+              color: _hasFocus ? Colors.white : (isPlaying ? Sp.ac : Colors.transparent),
               width: 2,
             ),
           ),
-          child: Row(children: [
-            if (isPlaying)
-              const Icon(Icons.graphic_eq_rounded, color: Sp.focus, size: 20)
-            else
-              Text('${widget.index + 1}',
-                  style: TextStyle(color: _hasFocus ? Colors.white : Sp.textDim,
-                      fontSize: 14, fontWeight: FontWeight.bold)),
-            const SizedBox(width: 12),
-            Expanded(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: isPlaying ? Sp.focus : Colors.white,
-                        fontSize: 14, fontWeight: FontWeight.w600)),
-                Text(widget.song.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Sp.textDim, fontSize: 11)),
-              ],
-            )),
-            Text(widget.song.formattedDuration,
-                style: TextStyle(color: _hasFocus ? Colors.white : Sp.textDim, fontSize: 12)),
-          ]),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 24,
+                child: isPlaying
+                    ? Icon(Icons.graphic_eq_rounded, color: Sp.ac, size: 18)
+                    : Text(
+                        '${widget.index + 1}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: _hasFocus ? Colors.white : Sp.t3,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: isPlaying ? Sp.ac : Sp.t1,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    Text(
+                      widget.song.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Sp.t2, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                widget.song.formattedDuration,
+                style: TextStyle(
+                  color: _hasFocus ? Sp.t2 : Sp.t3,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -826,8 +1047,10 @@ class _HomeFavTileState extends State<_HomeFavTile> {
 class _RefreshBtn extends StatefulWidget {
   final VoidCallback onTap;
   const _RefreshBtn({required this.onTap});
-  @override State<_RefreshBtn> createState() => _RefreshBtnState();
+  @override
+  State<_RefreshBtn> createState() => _RefreshBtnState();
 }
+
 class _RefreshBtnState extends State<_RefreshBtn> {
   bool _hasFocus = false;
   @override
@@ -838,17 +1061,205 @@ class _RefreshBtnState extends State<_RefreshBtn> {
       onTap: widget.onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: _hasFocus ? Colors.white.withOpacity(0.1) : Colors.transparent,
+          color: _hasFocus ? Sp.surface3 : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: _hasFocus ? Colors.white : Colors.transparent),
+          border: Border.all(
+            color: _hasFocus ? Colors.white : Sp.bd,
+            width: 1.5,
+          ),
         ),
         child: Icon(Icons.refresh_rounded,
-            color: _hasFocus ? Colors.white : Sp.textDim, size: 22),
+            color: _hasFocus ? Colors.white : Sp.t2, size: 22),
       ),
     ),
   );
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// _LibraryHub — hub de la bibliothèque avec sous-sections
+// ══════════════════════════════════════════════════════════════════════════════
+class _LibraryHub extends StatelessWidget {
+  final void Function(_TvSection) onGoSection;
+  const _LibraryHub({required this.onGoSection});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      (_TvSection.albums,     Icons.album_rounded,         'Albums',      'Votre discothèque'),
+      (_TvSection.artists,    Icons.person_rounded,         'Artistes',    'Vos artistes favoris'),
+      (_TvSection.genres,     Icons.category_rounded,       'Genres',      'Par genre musical'),
+      (_TvSection.decades,    Icons.date_range_rounded,     'Décennies',   'Par époque'),
+      (_TvSection.playlists,  Icons.queue_music_rounded,    'Playlists',   'Vos playlists'),
+      (_TvSection.favourites, Icons.favorite_rounded,       'Favoris',     'Vos coups de cœur'),
+      (_TvSection.history,    Icons.history_rounded,        'Historique',  'Récemment écouté'),
+    ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(32, 32, 32, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Bibliothèque',
+            style: TextStyle(
+              color: Sp.t1,
+              fontSize: 32,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -1,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Explorez votre musique',
+            style: TextStyle(color: Sp.t2, fontSize: 15),
+          ),
+          const SizedBox(height: 32),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 16,
+              mainAxisSpacing: 16,
+              childAspectRatio: 2.8,
+            ),
+            itemCount: items.length,
+            itemBuilder: (_, i) {
+              final item = items[i];
+              return _LibraryHubCard(
+                icon: item.$2,
+                title: item.$3,
+                subtitle: item.$4,
+                autoFocus: i == 0,
+                onTap: () => onGoSection(item.$1),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LibraryHubCard extends StatefulWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool autoFocus;
+  final VoidCallback onTap;
+  const _LibraryHubCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.autoFocus = false,
+  });
+  @override
+  State<_LibraryHubCard> createState() => _LibraryHubCardState();
+}
+
+class _LibraryHubCardState extends State<_LibraryHubCard>
+    with SingleTickerProviderStateMixin {
+  bool _hasFocus = false;
+  late AnimationController _anim;
+  late Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 150));
+    _scale = Tween<double>(begin: 1.0, end: 1.04).animate(
+      CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic),
+    );
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      autofocus: widget.autoFocus,
+      onFocusChange: (f) {
+        setState(() => _hasFocus = f);
+        if (f) _anim.forward();
+        else    _anim.reverse();
+      },
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: ScaleTransition(
+          scale: _scale,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: BoxDecoration(
+              color: _hasFocus ? Sp.surface3 : Sp.surface2,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: _hasFocus ? Colors.white : Sp.bd,
+                width: _hasFocus ? 2 : 1,
+              ),
+              boxShadow: _hasFocus
+                  ? [BoxShadow(color: Sp.ac.withValues(alpha: 0.2), blurRadius: 16)]
+                  : [],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: _hasFocus ? Sp.ac.withValues(alpha: 0.2) : Sp.surface3,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    widget.icon,
+                    color: _hasFocus ? Sp.ac : Sp.t2,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.title,
+                        style: TextStyle(
+                          color: _hasFocus ? Colors.white : Sp.t1,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Sp.t2, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: _hasFocus ? Colors.white : Sp.t3,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -856,64 +1267,70 @@ class _RefreshBtnState extends State<_RefreshBtn> {
 // ══════════════════════════════════════════════════════════════════════════════
 class AlbumsTvSection extends StatefulWidget {
   const AlbumsTvSection({super.key});
-  @override State<AlbumsTvSection> createState() => _AlbumsTvSectionState();
+  @override
+  State<AlbumsTvSection> createState() => _AlbumsTvSectionState();
 }
+
 class _AlbumsTvSectionState extends State<AlbumsTvSection> {
   List<Album> _albums  = [];
   bool        _loading = true;
+
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _load();
+  }
+
   Future<void> _load() async {
     try {
       final res = await SwingApiService().getAlbums(limit: 200);
       if (mounted) setState(() { _albums = res; _loading = false; });
-    } catch (_) { if (mounted) setState(() => _loading = false); }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
   }
+
   @override
   Widget build(BuildContext context) {
+    final api = SwingApiService();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 24, 28, 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const TvSectionHeader(title: '💿  Albums'),
-        Expanded(child: _loading
-            ? const Center(child: CircularProgressIndicator(color: Sp.focus))
-            : _albums.isEmpty
-                ? const Center(child: Text('Aucun album', style: TextStyle(color: Sp.textDim, fontSize: 18)))
-                : GridView.builder(
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 5, crossAxisSpacing: 16,
-                      mainAxisSpacing: 16, childAspectRatio: 0.78),
-                    itemCount: _albums.length,
-                    itemBuilder: (ctx, i) => _AlbumGridCard(album: _albums[i], autoFocus: i == 0),
-                  )),
-      ]),
-    );
-  }
-}
-class _AlbumGridCard extends StatelessWidget {
-  final Album album;
-  final bool  autoFocus;
-  const _AlbumGridCard({required this.album, this.autoFocus = false});
-  @override
-  Widget build(BuildContext context) {
-    final url = '${SwingApiService().baseUrl}/img/thumbnail/${album.image}';
-    return TvFocusCard(
-      autoFocus: autoFocus,
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AlbumTvScreen(album: album))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: TvArtworkImage(url: url, size: double.infinity,
-            borderRadius: BorderRadius.zero, fallbackIcon: Icons.album_rounded)),
-        Container(
-          color: Sp.surface,
-          padding: const EdgeInsets.fromLTRB(8, 7, 8, 9),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(album.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-            Text(album.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Sp.textDim, fontSize: 11)),
-          ]),
-        ),
-      ]),
+      padding: const EdgeInsets.fromLTRB(28, 28, 28, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const TvSectionHeader(title: 'Albums'),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator(color: Sp.ac, strokeWidth: 2))
+                : _albums.isEmpty
+                    ? Center(child: Text('Aucun album', style: TextStyle(color: Sp.t2, fontSize: 18)))
+                    : GridView.builder(
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 5,
+                          crossAxisSpacing: 16,
+                          mainAxisSpacing: 20,
+                          childAspectRatio: 0.75,
+                        ),
+                        itemCount: _albums.length,
+                        itemBuilder: (ctx, i) {
+                          final album = _albums[i];
+                          final url = '${api.baseUrl}/img/thumbnail/${album.image}';
+                          return TvCard(
+                            imageUrl: url,
+                            title: album.title,
+                            subtitle: album.artist,
+                            size: double.infinity as double,
+                            autoFocus: i == 0,
+                            onTap: () => Navigator.push(
+                              ctx,
+                              MaterialPageRoute(builder: (_) => AlbumTvScreen(album: album)),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
     );
   }
 }
