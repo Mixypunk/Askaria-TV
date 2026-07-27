@@ -126,12 +126,22 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
   String _cacheSize = '…';
 
   int _currentTab = 0; // 0: Compte, 1: Audio, 2: Système
+  final FocusNode _firstTabNode = FocusNode();
 
   @override
   void initState() {
     super.initState();
     _loadAll();
     _computeCacheSize();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _firstTabNode.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _firstTabNode.dispose();
+    super.dispose();
   }
 
   Future<void> _loadAll() async {
@@ -374,6 +384,7 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
                     icon: Icons.account_circle_rounded,
                     active: _currentTab == 0,
                     autofocus: true,
+                    focusNode: _firstTabNode,
                     onTap: () => setState(() => _currentTab = 0),
                   ),
                   const SizedBox(width: 16),
@@ -501,6 +512,7 @@ class _TabButton extends StatefulWidget {
   final bool active;
   final VoidCallback onTap;
   final bool autofocus;
+  final FocusNode? focusNode;
 
   const _TabButton({
     required this.label,
@@ -508,6 +520,7 @@ class _TabButton extends StatefulWidget {
     required this.active,
     required this.onTap,
     this.autofocus = false,
+    this.focusNode,
   });
 
   @override
@@ -521,6 +534,7 @@ class _TabButtonState extends State<_TabButton> {
   Widget build(BuildContext context) {
     return Focus(
       autofocus: widget.autofocus,
+      focusNode: widget.focusNode,
       onFocusChange: (f) => setState(() => _hasFocus = f),
       onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
       child: GestureDetector(

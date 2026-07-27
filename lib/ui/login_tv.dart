@@ -303,7 +303,7 @@ class _LoginTvScreenState extends State<LoginTvScreen>
                         const SizedBox(height: 48),
                         // Indicateurs de fonctionnalités
                         ...[
-                          (Icons.wifi_rounded, 'Lecture en réseau local'),
+                          (Icons.wifi_rounded, 'Votre musique à chaque instant'),
                           (Icons.cast_rounded, 'Contrôle depuis le mobile'),
                           (Icons.library_music_rounded, 'Bibliothèque complète'),
                         ].map((item) => Padding(
