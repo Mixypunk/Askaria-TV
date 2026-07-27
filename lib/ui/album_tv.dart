@@ -6,6 +6,7 @@ import '../core/models/song.dart';
 import '../core/services/api_service.dart';
 import '../core/providers/player_provider.dart';
 import '../main.dart';
+import 'widgets_tv.dart';
 
 class AlbumTvScreen extends StatefulWidget {
   final Album album;
@@ -155,6 +156,7 @@ class _TvPlayButtonState extends State<_TvPlayButton> {
     return Focus(
       autofocus: true,
       onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
@@ -211,6 +213,7 @@ class _TvTrackTileState extends State<_TvTrackTile> {
   Widget build(BuildContext context) {
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(

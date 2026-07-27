@@ -302,6 +302,7 @@ class _TvPlayBtnState extends State<_TvPlayBtn> {
     return Focus(
       autofocus: true,
       onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
@@ -335,6 +336,7 @@ class _TvBackBtnState extends State<_TvBackBtn> {
   Widget build(BuildContext context) {
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(

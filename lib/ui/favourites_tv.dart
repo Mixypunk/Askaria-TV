@@ -134,6 +134,7 @@ class _TvPlayAllBtnState extends State<_TvPlayAllBtn> {
   Widget build(BuildContext context) {
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
@@ -176,6 +177,10 @@ class _FavBtnState extends State<_FavBtn> {
     final isFav = player.isFavourite(widget.song.hash);
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
+      onKeyEvent: (_, event) => handleDpadSelect(event, () async {
+        await player.toggleFavourite(widget.song.hash);
+        widget.onToggled();
+      }),
       child: GestureDetector(
         onTap: () async {
           await player.toggleFavourite(widget.song.hash);
