@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -126,7 +127,8 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
   String _cacheSize = '…';
 
   int _currentTab = 0; // 0: Compte, 1: Audio, 2: Système
-  final FocusNode _firstTabNode = FocusNode();
+  final FocusNode _firstTabNode   = FocusNode();
+  final FocusNode _contentFocusNode = FocusNode();
 
   @override
   void initState() {
@@ -141,6 +143,7 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
   @override
   void dispose() {
     _firstTabNode.dispose();
+    _contentFocusNode.dispose();
     super.dispose();
   }
 
@@ -377,6 +380,7 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
                 ),
               ),
               const SizedBox(height: 32),
+              // Intercepte la flèche Bas pour quitter les onglets
               Row(
                 children: [
                   _TabButton(
@@ -385,6 +389,7 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
                     active: _currentTab == 0,
                     autofocus: true,
                     focusNode: _firstTabNode,
+                    onDownArrow: () => _contentFocusNode.requestFocus(),
                     onTap: () => setState(() => _currentTab = 0),
                   ),
                   const SizedBox(width: 16),
@@ -392,6 +397,7 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
                     label: 'Audio',
                     icon: Icons.equalizer_rounded,
                     active: _currentTab == 1,
+                    onDownArrow: () => _contentFocusNode.requestFocus(),
                     onTap: () => setState(() => _currentTab = 1),
                   ),
                   const SizedBox(width: 16),
@@ -399,6 +405,7 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
                     label: 'Système & MAJ',
                     icon: Icons.system_update_rounded,
                     active: _currentTab == 2,
+                    onDownArrow: () => _contentFocusNode.requestFocus(),
                     onTap: () => setState(() => _currentTab = 2),
                   ),
                 ],
@@ -407,15 +414,27 @@ class _SettingsTvScreenState extends State<SettingsTvScreen> {
           ),
         ),
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(48, 0, 48, 48),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_currentTab == 0) _buildCompteTab(),
-                if (_currentTab == 1) _buildAudioTab(),
-                if (_currentTab == 2) _buildSystemTab(),
-              ],
+          child: Focus(
+            focusNode: _contentFocusNode,
+            skipTraversal: true,
+            onFocusChange: (hasFocus) {
+              if (hasFocus) {
+                // Dès qu'on arrive sur ce nœud, transfère au premier enfant
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _contentFocusNode.nextFocus();
+                });
+              }
+            },
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(48, 0, 48, 48),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_currentTab == 0) _buildCompteTab(),
+                  if (_currentTab == 1) _buildAudioTab(),
+                  if (_currentTab == 2) _buildSystemTab(),
+                ],
+              ),
             ),
           ),
         ),
@@ -516,6 +535,7 @@ class _TabButton extends StatefulWidget {
   final IconData icon;
   final bool active;
   final VoidCallback onTap;
+  final VoidCallback? onDownArrow;
   final bool autofocus;
   final FocusNode? focusNode;
 
@@ -524,6 +544,7 @@ class _TabButton extends StatefulWidget {
     required this.icon,
     required this.active,
     required this.onTap,
+    this.onDownArrow,
     this.autofocus = false,
     this.focusNode,
   });
@@ -541,7 +562,20 @@ class _TabButtonState extends State<_TabButton> {
       autofocus: widget.autofocus,
       focusNode: widget.focusNode,
       onFocusChange: (f) => setState(() => _hasFocus = f),
-      onKeyEvent: (_, event) => handleDpadSelect(event, widget.onTap),
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent) {
+          // Flèche Bas : sortir des onglets vers le contenu
+          if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+            widget.onDownArrow?.call();
+            return KeyEventResult.handled;
+          }
+          // Flèche Haut : empêcher de remonter hors de la zone settings
+          if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+            return KeyEventResult.handled;
+          }
+        }
+        return handleDpadSelect(event, widget.onTap);
+      },
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
