@@ -366,7 +366,7 @@ class _PlaylistDetailTvScreenState extends State<PlaylistDetailTvScreen> {
                           itemBuilder: (ctx, i) {
                             final song = _tracks[i];
                             final isPlaying = context.watch<PlayerProvider>().currentSong?.hash == song.hash;
-                            final artUrl = '${SwingApiService().baseUrl}/img/thumbnail/${song.image ?? song.hash}';
+                            final artUrl = SwingApiService().getThumbnailUrl(song.image ?? song.hash);
                             return TvListTile(
                               key: ValueKey('${song.hash}_$i'),
                               leading: Stack(

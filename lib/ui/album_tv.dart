@@ -54,7 +54,7 @@ class _AlbumTvScreenState extends State<AlbumTvScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final artwork = '${SwingApiService().baseUrl}/img/thumbnail/${widget.album.image}';
+    final artwork = SwingApiService().getThumbnailUrl(widget.album.image);
 
     return Scaffold(
       body: Row(

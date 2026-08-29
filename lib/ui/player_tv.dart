@@ -52,7 +52,7 @@ class _PlayerTvScreenState extends State<PlayerTvScreen> {
       );
     }
 
-    final artwork = '${SwingApiService().baseUrl}/img/thumbnail/${song.image ?? song.hash}';
+    final artwork = SwingApiService().getThumbnailUrl(song.image ?? song.hash);
     final colors = player.dynamicColors;
     final primaryColor = colors.accent;
 

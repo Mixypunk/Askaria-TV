@@ -264,9 +264,7 @@ class _TvSearchResultTileState extends State<_TvSearchResultTile> {
 
   @override
   Widget build(BuildContext context) {
-    final artwork = widget.song.image != null 
-        ? '${SwingApiService().baseUrl}/img/thumbnail/${widget.song.image}'
-        : '';
+    final artwork = SwingApiService().getThumbnailUrl(widget.song.image ?? '');
 
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),

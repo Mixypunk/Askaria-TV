@@ -229,7 +229,7 @@ class _ArtistDetailTvScreenState extends State<ArtistDetailTvScreen> {
                         itemCount: _albums.length,
                         separatorBuilder: (_, __) => const SizedBox(width: 16),
                         itemBuilder: (ctx, i) {
-                          final url = '${SwingApiService().baseUrl}/img/thumbnail/${_albums[i].image}';
+                          final url = SwingApiService().getThumbnailUrl(_albums[i].image);
                           return TvFocusCard(
                             width: 160,
                             onTap: () => Navigator.push(ctx, MaterialPageRoute(
@@ -269,7 +269,7 @@ class _ArtistDetailTvScreenState extends State<ArtistDetailTvScreen> {
                       itemBuilder: (ctx, i) {
                         final song = _tracks[i];
                         final isPlaying = context.watch<PlayerProvider>().currentSong?.hash == song.hash;
-                        final artUrl = '${SwingApiService().baseUrl}/img/thumbnail/${song.image ?? song.hash}';
+                        final artUrl = SwingApiService().getThumbnailUrl(song.image ?? song.hash);
                         return TvListTile(
                           key: ValueKey(song.hash),
                           leading: TvArtworkImage(url: artUrl, size: 52),

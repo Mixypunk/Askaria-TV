@@ -407,7 +407,7 @@ class _SidebarMiniPlayerState extends State<_SidebarMiniPlayer> {
     final song = player.currentSong;
     if (song == null) return const SizedBox.shrink();
 
-    final artwork = '${SwingApiService().baseUrl}/img/thumbnail/${song.image ?? song.hash}';
+    final artwork = SwingApiService().getThumbnailUrl(song.image ?? song.hash);
 
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
@@ -539,7 +539,7 @@ class _BottomMiniPlayerState extends State<_BottomMiniPlayer> {
     final song = player.currentSong;
     if (song == null) return const SizedBox.shrink();
 
-    final artwork = '${SwingApiService().baseUrl}/img/thumbnail/${song.image ?? song.hash}';
+    final artwork = SwingApiService().getThumbnailUrl(song.image ?? song.hash);
 
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
@@ -713,7 +713,7 @@ class _HomeContent extends StatelessWidget {
               title: 'Vos albums',
               onViewAll: () => onGoSection(_TvSection.albums),
               items: recentAlbums.take(10).map((album) {
-                final url = '${api.baseUrl}/img/thumbnail/${album.image}';
+                final url = api.getThumbnailUrl(album.image);
                 return TvCard(
                   imageUrl: url,
                   title: album.title,
@@ -826,7 +826,7 @@ class _RecentChipState extends State<_RecentChip> {
   @override
   Widget build(BuildContext context) {
     final api = SwingApiService();
-    final artwork = '${api.baseUrl}/img/thumbnail/${widget.song.image ?? widget.song.hash}';
+    final artwork = api.getThumbnailUrl(widget.song.image ?? widget.song.hash);
     final player = context.read<PlayerProvider>();
     final isPlaying = context.watch<PlayerProvider>().currentSong?.hash == widget.song.hash;
 
@@ -1329,7 +1329,7 @@ class _AlbumsTvSectionState extends State<AlbumsTvSection> {
                         itemCount: _albums.length,
                         itemBuilder: (ctx, i) {
                           final album = _albums[i];
-                          final url = '${api.baseUrl}/img/thumbnail/${album.image}';
+                          final url = api.getThumbnailUrl(album.image);
                           return TvCard(
                             imageUrl: url,
                             title: album.title,

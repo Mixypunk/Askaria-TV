@@ -76,7 +76,7 @@ class _FavouritesTvSectionState extends State<FavouritesTvSection> {
                           itemBuilder: (ctx, i) {
                             final song = _favourites[i];
                             final isPlaying = context.watch<PlayerProvider>().currentSong?.hash == song.hash;
-                            final artUrl = '${SwingApiService().baseUrl}/img/thumbnail/${song.image ?? song.hash}';
+                            final artUrl = SwingApiService().getThumbnailUrl(song.image ?? song.hash);
                             return TvListTile(
                               key: ValueKey(song.hash),
                               autoFocus: i == 0,

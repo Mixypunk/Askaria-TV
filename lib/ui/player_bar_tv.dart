@@ -35,7 +35,7 @@ class _MiniPlayerTvState extends State<MiniPlayerTv> {
 
     if (song == null) return const SizedBox.shrink();
 
-    final artwork = '${SwingApiService().baseUrl}/img/thumbnail/${song.image ?? song.hash}';
+    final artwork = SwingApiService().getThumbnailUrl(song.image ?? song.hash);
 
     return Focus(
       onFocusChange: (f) => setState(() => _hasFocus = f),
