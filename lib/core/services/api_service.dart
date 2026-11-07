@@ -73,10 +73,16 @@ class SwingApiService {
     }
   }
 
-  Future<void> saveUrl(String url) async {
-    _baseUrl = url.endsWith('/') ? url.substring(0, url.length - 1) : url;
+  Future<bool> saveUrl(String url) async {
+    final trimmed = url.trim().replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+      return false;
+    }
+    _baseUrl = trimmed;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('server_url', _baseUrl);
+    return true;
   }
 
   Future<void> _storeTokens(String access, String? refresh) async {
@@ -164,12 +170,18 @@ class SwingApiService {
 
   // QR Code: GET /auth/pair?code={code}
   Future<bool> pairWithCode(String serverUrl, String code) async {
-    await saveUrl(serverUrl);
+    final trimmed = serverUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+      return false;
+    }
+    await saveUrl(trimmed);
     try {
-      final uri = Uri.parse('$serverUrl/auth/pair').replace(
+      final pairUri = uri.replace(
+        path: '${uri.path}/auth/pair'.replaceAll('//', '/'),
         queryParameters: {'code': code},
       );
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      final response = await http.get(pairUri).timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         final token = data['accesstoken'] ?? data['access_token'] ?? data['token'];
@@ -258,8 +270,19 @@ class SwingApiService {
 
 
   Future<void> logout() async {
+    try {
+      if (_accessToken != null) {
+        await http.post(
+          Uri.parse('$_baseUrl/auth/logout'),
+          headers: _headers,
+        ).timeout(const Duration(seconds: 4));
+      }
+    } catch (_) {}
+
     _accessToken = null;
     _refreshToken = null;
+    _streamToken = null;
+    _streamTokenExpiry = null;
     await _secure.delete(key: 'access_token');
     await _secure.delete(key: 'refresh_token');
     final prefs = await SharedPreferences.getInstance();
@@ -676,16 +699,12 @@ class SwingApiService {
 
   // Format officiel: {baseUrl}img/thumbnail/{track.image}
   String getArtworkUrl(String imageHash, {String type = 'track'}) {
-    if (imageHash.startsWith('http')) {
-      return imageHash.replaceAll(RegExp(r'\d+x\d+(?=-)'), '1000x1000');
-    }
+    if (imageHash.startsWith('http')) return imageHash;
     return '$_baseUrl/img/thumbnail/$imageHash';
   }
 
   String getThumbnailUrl(String imageHash, {String type = 'track'}) {
-    if (imageHash.startsWith('http')) {
-      return imageHash.replaceAll(RegExp(r'\d+x\d+(?=-)'), '250x250');
-    }
+    if (imageHash.startsWith('http')) return imageHash;
     return '$_baseUrl/img/thumbnail/$imageHash';
   }
 
@@ -958,41 +977,64 @@ class SwingApiService {
     return null;
   }
   // ── TÉLÉCHARGEMENT OFFLINE ───────────────────────────────────────────────────
+  static const _allowedAudioExts = {'mp3', 'flac', 'm4a', 'aac', 'ogg', 'wav', 'opus'};
+
+  /// Assainit le hash pour interdire le path traversal (n'autorise que [a-zA-Z0-9_-])
+  String _sanitizeHash(String hash) {
+    final clean = hash.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
+    if (clean.isEmpty) {
+      throw ArgumentError('Hash audio invalide');
+    }
+    return clean;
+  }
+
+  /// Assainit l'extension audio
+  String _sanitizeExt(String? filepath) {
+    if (filepath == null || filepath.isEmpty) return 'mp3';
+    final raw = filepath.split('.').last.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    return _allowedAudioExts.contains(raw) ? raw : 'mp3';
+  }
+
   String getDownloadUrl(String hash) => '$_baseUrl/download/$hash';
 
   Future<String?> downloadTrack(Song song, {
     void Function(int received, int total)? onProgress,
   }) async {
+    http.Client? client;
+    IOSink? sink;
     try {
       final dir = await getApplicationDocumentsDirectory();
       final offlineDir = Directory('${dir.path}/offline');
       await offlineDir.create(recursive: true);
 
-      final ext = (song.filepath ?? '').split('.').last.toLowerCase();
-      final safe = '${song.hash}.$ext';
+      final safeHash = _sanitizeHash(song.hash);
+      final safeExt = _sanitizeExt(song.filepath);
+      final safe = '$safeHash.$safeExt';
       final file = File('${offlineDir.path}/$safe');
 
       if (await file.exists()) return file.path;
 
-      final uri = Uri.parse(getDownloadUrl(song.hash));
+      // Utilise le token court de streaming pour le téléchargement
+      final token = await _getStreamToken();
+      final uri = Uri.parse(getDownloadUrl(safeHash));
       final req  = http.Request('GET', uri);
-      req.headers['Authorization'] = 'Bearer $_accessToken';
+      req.headers['Authorization'] = 'Bearer $token';
 
-      final client   = http.Client();
+      client = http.Client();
       final streamed = await client.send(req);
 
-      if (streamed.statusCode != 200) { client.close(); return null; }
+      if (streamed.statusCode != 200) return null;
 
       final total  = streamed.contentLength ?? -1;
       int received = 0;
-      final sink   = file.openWrite();
+      sink = file.openWrite();
       await for (final chunk in streamed.stream) {
         sink.add(chunk);
         received += chunk.length;
         onProgress?.call(received, total);
       }
       await sink.close();
-      client.close();
+      sink = null;
 
       // Sauvegarder les métadonnées pour affichage dans Downloads screen
       await _saveOfflineMeta(song, file.path);
@@ -1001,15 +1043,19 @@ class SwingApiService {
     } catch (e) {
       debugPrint('downloadTrack error: $e');
       return null;
+    } finally {
+      try { await sink?.close(); } catch (_) {}
+      client?.close();
     }
   }
 
   Future<void> _saveOfflineMeta(Song song, String filePath) async {
     try {
       final dir     = await getApplicationDocumentsDirectory();
-      final metaFile = File('${dir.path}/offline/${song.hash}.meta.json');
+      final safeHash = _sanitizeHash(song.hash);
+      final metaFile = File('${dir.path}/offline/$safeHash.meta.json');
       final meta = {
-        'hash':       song.hash,
+        'hash':       safeHash,
         'title':      song.title,
         'artist':     song.artist ?? '',
         'album':      song.album  ?? '',
@@ -1024,8 +1070,9 @@ class SwingApiService {
 
   Future<Map<String, dynamic>?> getOfflineMeta(String hash) async {
     try {
+      final safeHash = _sanitizeHash(hash);
       final dir      = await getApplicationDocumentsDirectory();
-      final metaFile = File('${dir.path}/offline/$hash.meta.json');
+      final metaFile = File('${dir.path}/offline/$safeHash.meta.json');
       if (!metaFile.existsSync()) return null;
       return json.decode(metaFile.readAsStringSync()) as Map<String, dynamic>;
     } catch (_) { return null; }
@@ -1033,18 +1080,20 @@ class SwingApiService {
 
   Future<bool> isDownloaded(String hash, String filepath) async {
     try {
+      final safeHash = _sanitizeHash(hash);
+      final safeExt = _sanitizeExt(filepath);
       final dir  = await getApplicationDocumentsDirectory();
-      final ext  = (filepath ?? '').split('.').last.toLowerCase();
-      final file = File('${dir.path}/offline/$hash.$ext');
+      final file = File('${dir.path}/offline/$safeHash.$safeExt');
       return file.existsSync();
     } catch (_) { return false; }
   }
 
   Future<String?> getOfflinePath(String hash, String filepath) async {
     try {
+      final safeHash = _sanitizeHash(hash);
+      final safeExt = _sanitizeExt(filepath);
       final dir  = await getApplicationDocumentsDirectory();
-      final ext  = (filepath ?? '').split('.').last.toLowerCase();
-      final file = File('${dir.path}/offline/$hash.$ext');
+      final file = File('${dir.path}/offline/$safeHash.$safeExt');
       return file.existsSync() ? file.path : null;
     } catch (_) { return null; }
   }
@@ -1057,17 +1106,21 @@ class SwingApiService {
       return offlineDir
           .listSync()
           .whereType<File>()
-          .map((f) => {'path': f.path, 'hash': f.path.split('/').last.split('.').first})
+          .where((f) => !f.path.endsWith('.meta.json'))
+          .map((f) => {'path': f.path, 'hash': f.path.split(Platform.pathSeparator).last.split('.').first})
           .toList();
     } catch (_) { return []; }
   }
 
   Future<void> deleteOfflineTrack(String hash, String filepath) async {
     try {
+      final safeHash = _sanitizeHash(hash);
+      final safeExt = _sanitizeExt(filepath);
       final dir  = await getApplicationDocumentsDirectory();
-      final ext  = (filepath ?? '').split('.').last.toLowerCase();
-      final file = File('${dir.path}/offline/$hash.$ext');
+      final file = File('${dir.path}/offline/$safeHash.$safeExt');
       if (file.existsSync()) await file.delete();
+      final metaFile = File('${dir.path}/offline/$safeHash.meta.json');
+      if (metaFile.existsSync()) await metaFile.delete();
     } catch (_) {}
   }
 

@@ -38,6 +38,38 @@ class MainActivity : AudioServiceActivity() {
     private fun installApk(apkPath: String) {
         val file = File(apkPath)
         if (!file.exists()) throw Exception("Fichier introuvable : $apkPath")
+        if (!file.name.endsWith(".apk", ignoreCase = true)) {
+            throw SecurityException("Seuls les fichiers .apk sont autorisés pour l'installation")
+        }
+
+        // Vérification de sécurité : le fichier doit être situé dans un répertoire de l'application
+        val canonicalPath = file.canonicalPath
+        val allowedFiles = filesDir.canonicalPath
+        val allowedCache = cacheDir.canonicalPath
+        val allowedExternal = getExternalFilesDir(null)?.canonicalPath ?: ""
+        val allowedExternalCache = externalCacheDir?.canonicalPath ?: ""
+
+        val isAllowed = canonicalPath.startsWith(allowedFiles) ||
+                canonicalPath.startsWith(allowedCache) ||
+                (allowedExternal.isNotEmpty() && canonicalPath.startsWith(allowedExternal)) ||
+                (allowedExternalCache.isNotEmpty() && canonicalPath.startsWith(allowedExternalCache))
+
+        if (!isAllowed) {
+            throw SecurityException("Accès refusé : chemin d'installation hors des répertoires applicatifs autorisés")
+        }
+
+        // Vérification des octets magiques (PK\x03\x04 pour les archives APK/ZIP) et de taille minimale (> 5 Mo)
+        if (file.length() < 5 * 1024 * 1024) {
+            throw SecurityException("Fichier APK corrompu ou incomplet (taille trop faible)")
+        }
+        val header = ByteArray(4)
+        file.inputStream().use { it.read(header) }
+        val isZip = header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
+                    header[2] == 0x03.toByte() && header[3] == 0x04.toByte()
+        if (!isZip) {
+            throw SecurityException("Le fichier téléchargé n'est pas un package APK valide")
+        }
+
         val uri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             FileProvider.getUriForFile(this, "${applicationContext.packageName}.fileprovider", file)
         } else {

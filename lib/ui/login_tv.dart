@@ -79,7 +79,7 @@ class _LoginTvScreenState extends State<LoginTvScreen>
       final response = await http
           .get(Uri.parse('$cleanUrl/auth/users'))
           .timeout(const Duration(seconds: 8));
-      setState(() => response.statusCode == 200
+      setState(() => (response.statusCode == 200 || response.statusCode == 401)
           ? _serverOk = '✅ Serveur joignable !'
           : _error    = '⚠️ Serveur répond HTTP ${response.statusCode}');
     } on Exception catch (e) {
@@ -93,7 +93,14 @@ class _LoginTvScreenState extends State<LoginTvScreen>
     setState(() { _loading = true; _error = null; _serverOk = null; });
     try {
       final api = SwingApiService();
-      await api.saveUrl(_urlCtrl.text.trim());
+      final valid = await api.saveUrl(_urlCtrl.text.trim());
+      if (!valid) {
+        setState(() {
+          _loading = false;
+          _error = "URL invalide. Exemple: http://192.168.1.10:7777";
+        });
+        return;
+      }
       final ok = await api.login(_emailCtrl.text.trim(), _pwdCtrl.text.trim());
       if (ok && mounted) {
         Navigator.pushReplacement(

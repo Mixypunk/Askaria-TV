@@ -287,7 +287,7 @@ class PlayerProvider extends ChangeNotifier {
     if (index < 0 || index >= _playlist.length) return;
     try {
       final artUrl =
-          _api.getThumbnailUrl(song.image ?? song.hash);
+          '${_api.baseUrl}/img/thumbnail/${song.image ?? song.hash}';
       final localUri = await _cacheArtwork(artUrl, song.image ?? song.hash);
       // Remplacer la source avec l'artUri local
       final newSource = AudioSource.uri(
@@ -485,13 +485,12 @@ class PlayerProvider extends ChangeNotifier {
     if (currentSong == null) return;
     final song = currentSong!;
     final artUrl =
-        _api.getThumbnailUrl(song.image ?? song.hash);
+        '${_api.baseUrl}/img/thumbnail/${song.image ?? song.hash}';
     WidgetService.instance.update(
       title:     song.title,
       artist:    song.artist ?? '',
       artUrl:    artUrl,
       isPlaying: _isPlaying,
-      authToken: _api.accessToken,
     );
   }
 
@@ -525,9 +524,9 @@ class PlayerProvider extends ChangeNotifier {
     final song = currentSong!;
     final cacheKey = song.image ?? song.hash;
     try {
-      final url = _api.getThumbnailUrl(cacheKey);
+      final url = '${_api.baseUrl}/img/thumbnail/$cacheKey';
       final r = await http
-          .get(Uri.parse(url), headers: url.startsWith(_api.baseUrl) ? _api.authHeaders : {})
+          .get(Uri.parse(url), headers: _api.authHeaders)
           .timeout(const Duration(seconds: 6));
       if (r.statusCode == 200 && r.bodyBytes.isNotEmpty && mounted) {
         _dynamicColors = await ColorService.fromBytes(cacheKey, r.bodyBytes);

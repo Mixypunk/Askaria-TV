@@ -47,7 +47,15 @@ class ConnectReceiverService {
     }
   }
 
+  static const int _maxConcurrentClients = 5;
+
   void _handleWebSocket(WebSocket socket) {
+    if (_clients.length >= _maxConcurrentClients) {
+      debugPrint('[ConnectReceiver] Limite max de clients atteinte ($_maxConcurrentClients). Connexion rejetée.');
+      socket.close(WebSocketStatus.policyViolation, 'Trop de clients connectés');
+      return;
+    }
+
     _clients.add(socket);
     debugPrint('[ConnectReceiver] Client connecté. Total: ${_clients.length}');
     
@@ -70,14 +78,15 @@ class ConnectReceiverService {
     try {
       if (message is String) {
         final data = json.decode(message);
+        if (data is! Map<String, dynamic>) return;
         final action = data['action'];
         
         debugPrint('[ConnectReceiver] Commande reçue: $action');
         
         switch (action) {
           case 'play':
-            if (data['song'] != null) {
-              final song = Song.fromJson(data['song']);
+            if (data['song'] != null && data['song'] is Map<String, dynamic>) {
+              final song = Song.fromJson(data['song'] as Map<String, dynamic>);
               _playerProvider!.playSong(song);
             } else {
               if (!_playerProvider!.isPlaying) {
@@ -100,7 +109,8 @@ class ConnectReceiverService {
             _playerProvider!.previous();
             break;
           case 'seek':
-            final positionMs = data['position_ms'] as int;
+            final rawPos = data['position_ms'];
+            final positionMs = rawPos is num ? rawPos.toInt().clamp(0, 86400000) : 0;
             _playerProvider!.seek(Duration(milliseconds: positionMs));
             break;
         }
@@ -124,7 +134,6 @@ class ConnectReceiverService {
         'title': currentSong.title,
         'artist': currentSong.artist,
         'image': currentSong.image,
-        'filepath': currentSong.filepath,
       } : null,
     };
     

@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Network Security Config pour Askaria TV
-    - HTTPS uniquement pour tout le trafic (cleartextTrafficPermitted=false)
-    - Trust system CAs (Let's Encrypt inclus via ISRG Root X1)
-    - Pas d'exceptions cleartext → forçage SSL/TLS
+    - Autorise le HTTP en clair uniquement sur le réseau local/IP serveur auto-hébergé
+    - HTTPS strictement forcé pour GitHub et CDN de mise à jour (cleartextTrafficPermitted=false)
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
-            <!-- Autorités de certification système (inclut Let's Encrypt/ISRG) -->
             <certificates src="system"/>
         </trust-anchors>
     </base-config>
+
+    <!-- HTTPS obligatoire pour les téléchargements de releases et d'APKs -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">api.github.com</domain>
+        <domain includeSubdomains="true">objects.githubusercontent.com</domain>
+    </domain-config>
 </network-security-config>

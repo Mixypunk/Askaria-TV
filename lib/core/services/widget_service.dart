@@ -33,21 +33,19 @@ class WidgetService {
     });
   }
 
-  /// Met à jour le widget avec les infos du titre en cours.
+  /// Met à jour le widget avec les infos du titre en cours (sans token maître).
   Future<void> update({
     required String title,
     required String artist,
     required String artUrl,
     required bool isPlaying,
-    String? authToken,
   }) async {
     try {
       await _channel.invokeMethod('updateWidget', {
-        'title':      title,
-        'artist':     artist,
-        'art_url':    artUrl,
-        'playing':    isPlaying,
-        'auth_token': authToken ?? '',
+        'title':   title,
+        'artist':  artist,
+        'art_url': artUrl,
+        'playing': isPlaying,
       });
     } catch (e) {
       debugPrint('Widget update error: $e');
