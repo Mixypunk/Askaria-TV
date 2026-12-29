@@ -22,6 +22,16 @@ class SwingApiService {
   String? _refreshToken;
   String? _streamToken;
   DateTime? _streamTokenExpiry;
+  Future<String>? _streamTokenInFlight;
+  Future<bool>? _refreshInFlight;
+  bool _sessionExpiryNotified = false;
+  int _authGeneration = 0;
+
+  static const Duration _streamTokenMargin = Duration(minutes: 2);
+
+  /// Incrémenté quand la session est définitivement rejetée (refresh
+  /// impossible). `main.dart` écoute et renvoie vers l'écran de connexion.
+  static final ValueNotifier<int> sessionExpired = ValueNotifier<int>(0);
 
   String get baseUrl => _baseUrl;
   bool get isLoggedIn => _accessToken != null;
@@ -34,25 +44,70 @@ class SwingApiService {
 
   /// Retourne un token court (15min) dédié au streaming audio.
   /// Évite d'exposer l'access token principal dans les URLs.
-  Future<String> _getStreamToken() async {
+  /// Un seul appel réseau est effectué même si plusieurs titres demandent
+  /// le token en parallèle.
+  Future<String> _getStreamToken() {
+    final existing = _streamTokenInFlight;
+    if (existing != null) return existing;
+    final future = _fetchStreamToken();
+    _streamTokenInFlight = future;
+    return future.whenComplete(() {
+      if (identical(_streamTokenInFlight, future)) _streamTokenInFlight = null;
+    });
+  }
+
+  bool get _hasValidStreamToken =>
+      _streamToken != null &&
+      _streamToken!.isNotEmpty &&
+      _streamTokenExpiry != null &&
+      _streamTokenExpiry!.isAfter(DateTime.now());
+
+  void _invalidateStreamToken() {
+    _streamToken = null;
+    _streamTokenExpiry = null;
+  }
+
+  /// Nouvelle session (login, appairage) : purge les jetons média en cache
+  /// et réarme la notification d'expiration.
+  void _onNewSession() {
+    _sessionExpiryNotified = false;
+    _invalidateStreamToken();
+    _streamTokenInFlight = null;
+    _refreshInFlight = null;
+    _authGeneration++;
+  }
+
+  Future<String> _fetchStreamToken() async {
+    if (_accessToken == null) return '';
+    if (_hasValidStreamToken) return _streamToken!;
+    final generation = _authGeneration;
     final now = DateTime.now();
-    // Réutiliser si encore valide (marge de 2 minutes)
-    if (_streamToken != null &&
-        _streamTokenExpiry != null &&
-        _streamTokenExpiry!.isAfter(now.add(const Duration(minutes: 2)))) {
-      return _streamToken!;
-    }
     try {
       final r = await _authedGet(Uri.parse('$_baseUrl/auth/stream-token'));
-      if (r.statusCode == 200) {
+      if (r.statusCode == 200 && generation == _authGeneration) {
         final data = json.decode(r.body);
-        _streamToken = data['stream_token'] as String?;
-        _streamTokenExpiry = now.add(const Duration(minutes: 13));
-        if (_streamToken != null) return _streamToken!;
+        final token = data['stream_token']?.toString();
+        if (token != null && token.isNotEmpty) {
+          final rawExpires = data['expires_in'];
+          final expiresIn = rawExpires is num
+              ? rawExpires.toInt()
+              : int.tryParse('${rawExpires ?? ''}') ?? 900;
+          final lifetime = Duration(seconds: expiresIn > 0 ? expiresIn : 900);
+          final margin = lifetime > _streamTokenMargin
+              ? _streamTokenMargin
+              : Duration(seconds: lifetime.inSeconds ~/ 2);
+          _streamToken = token;
+          _streamTokenExpiry = now.add(lifetime - margin);
+          return token;
+        }
       }
     } catch (_) {}
-    // Fallback : access token si stream-token indispo
-    return _accessToken ?? '';
+    // Aucun repli sur l'access token : il ne doit JAMAIS apparaître dans une
+    // URL. Les lectures s'authentifient par l'en-tête Authorization.
+    if (generation == _authGeneration) {
+      _invalidateStreamToken();
+    }
+    return '';
   }
 
   // ── SETTINGS ───────────────────────────────────────────────────────────
@@ -71,6 +126,16 @@ class SwingApiService {
         await prefs.remove('access_token');
       }
     }
+    if (_refreshToken == null) {
+      final legacyRefresh = prefs.getString('refresh_token');
+      if (legacyRefresh != null) {
+        _refreshToken = legacyRefresh;
+        await _secure.write(key: 'refresh_token', value: legacyRefresh);
+        await prefs.remove('refresh_token');
+      }
+    }
+    _sessionExpiryNotified = false;
+    _invalidateStreamToken();
   }
 
   Future<bool> saveUrl(String url) async {
@@ -92,6 +157,8 @@ class SwingApiService {
     await _secure.write(key: 'access_token',  value: access);
     if (refresh != null) {
       await _secure.write(key: 'refresh_token', value: refresh);
+    } else {
+      await _secure.delete(key: 'refresh_token');
     }
   }
 
@@ -134,6 +201,8 @@ class SwingApiService {
           token.toString(),
           (data['refreshtoken'] ?? data['refresh_token'])?.toString(),
         );
+        _onNewSession();
+        unawaited(_getStreamToken());
         return true;
       }
       throw Exception('Réponse inattendue du serveur (token manquant).');
@@ -175,7 +244,6 @@ class SwingApiService {
     if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
       return false;
     }
-    await saveUrl(trimmed);
     try {
       final pairUri = uri.replace(
         path: '${uri.path}/auth/pair'.replaceAll('//', '/'),
@@ -188,6 +256,10 @@ class SwingApiService {
         if (token != null) {
           await _storeTokens(token.toString(),
             (data['refreshtoken'] ?? data['refresh_token'])?.toString());
+          // Ne persister l'URL qu'après un appairage réussi.
+          await saveUrl(trimmed);
+          _onNewSession();
+          unawaited(_getStreamToken());
           return true;
         }
       }
@@ -255,6 +327,8 @@ class SwingApiService {
         final refresh = data['refreshtoken'] ?? data['refresh_token'];
         if (token != null) {
           await _storeTokens(token.toString(), refresh?.toString());
+          _onNewSession();
+          unawaited(_getStreamToken());
         }
         return data;
       }
@@ -281,8 +355,11 @@ class SwingApiService {
 
     _accessToken = null;
     _refreshToken = null;
-    _streamToken = null;
-    _streamTokenExpiry = null;
+    _invalidateStreamToken();
+    _streamTokenInFlight = null;
+    _refreshInFlight = null;
+    _authGeneration++;
+    _sessionExpiryNotified = false;
     await _secure.delete(key: 'access_token');
     await _secure.delete(key: 'refresh_token');
     final prefs = await SharedPreferences.getInstance();
@@ -291,19 +368,42 @@ class SwingApiService {
   }
 
   // ── Refresh token automatique ────────────────────────────────────────
-  Future<bool> _refreshAccessToken() async {
-    if (_refreshToken == null) return false;
+  /// Un seul refresh à la fois : plusieurs requêtes qui reçoivent 401 en
+  /// parallèle ne doivent pas déclencher plusieurs rotations du refresh token.
+  Future<bool> _refreshAccessToken({String? staleToken}) {
+    // Une autre requête a déjà renouvelé l'access token pendant que celle-ci
+    // était en vol : inutile de refaire une rotation du refresh token.
+    if (staleToken != null && _accessToken != null && _accessToken != staleToken) {
+      return Future.value(true);
+    }
+    final existing = _refreshInFlight;
+    if (existing != null) return existing;
+    final future = _doRefreshAccessToken();
+    _refreshInFlight = future;
+    return future.whenComplete(() {
+      if (identical(_refreshInFlight, future)) _refreshInFlight = null;
+    });
+  }
+
+  Future<bool> _doRefreshAccessToken() async {
+    final refreshToken = _refreshToken;
+    if (refreshToken == null) return false;
+    final generation = _authGeneration;
     try {
       final r = await http.post(
         Uri.parse('$_baseUrl/auth/refresh'),
         headers: {'Content-Type': 'application/json'},
-        body: json.encode({'token': _refreshToken}),
+        body: json.encode({'token': refreshToken}),
       ).timeout(const Duration(seconds: 8));
-      if (r.statusCode == 200) {
+      if (r.statusCode == 200 && generation == _authGeneration) {
         final data = json.decode(r.body);
         final token = data['accesstoken'] ?? data['access_token'] ?? data['token'];
         if (token != null) {
-          await _storeTokens(token.toString(), _refreshToken);
+          // Le serveur fait tourner le refresh token : conserver le nouveau.
+          final newRefresh =
+              (data['refreshtoken'] ?? data['refresh_token'])?.toString();
+          await _storeTokens(token.toString(), newRefresh ?? refreshToken);
+          _invalidateStreamToken();
           return true;
         }
       }
@@ -311,33 +411,53 @@ class SwingApiService {
     return false;
   }
 
-  // Requête GET avec retry automatique si 401
-  Future<http.Response> _authedGet(Uri uri) async {
-    var r = await http.get(uri, headers: _headers)
-        .timeout(const Duration(seconds: 10));
+  /// La session est définitivement invalide (refresh impossible) : purge les
+  /// jetons en mémoire et prévient l'UI pour revenir à l'écran de connexion.
+  void _notifySessionExpired() {
+    if (_sessionExpiryNotified || _accessToken == null) return;
+    _sessionExpiryNotified = true;
+    _accessToken = null;
+    _refreshToken = null;
+    _invalidateStreamToken();
+    _streamTokenInFlight = null;
+    _refreshInFlight = null;
+    _authGeneration++;
+    sessionExpired.value++;
+  }
+
+  /// Exécute une requête authentifiée avec un retry unique après refresh sur
+  /// 401. `usedToken` fige le token utilisé pour la première tentative afin
+  /// qu'une requête concurrente ne relance pas /auth/refresh inutilement.
+  Future<http.Response> _authedRequest(
+      Future<http.Response> Function() send) async {
+    final usedToken = _accessToken;
+    var r = await send();
     if (r.statusCode == 401) {
-      final refreshed = await _refreshAccessToken();
+      final refreshed = await _refreshAccessToken(staleToken: usedToken);
       if (refreshed) {
-        r = await http.get(uri, headers: _headers)
-            .timeout(const Duration(seconds: 10));
+        r = await send();
       }
+      if (r.statusCode == 401) _notifySessionExpired();
     }
     return r;
   }
 
+  // Requête GET avec retry automatique si 401
+  Future<http.Response> _authedGet(Uri uri) => _authedRequest(
+        () => http.get(uri, headers: _headers).timeout(const Duration(seconds: 10)),
+      );
+
   // Requête POST avec retry automatique si 401
-  Future<http.Response> _authedPost(Uri uri, {Object? body}) async {
-    var r = await http.post(uri, headers: _headers, body: body)
-        .timeout(const Duration(seconds: 10));
-    if (r.statusCode == 401) {
-      final refreshed = await _refreshAccessToken();
-      if (refreshed) {
-        r = await http.post(uri, headers: _headers, body: body)
-            .timeout(const Duration(seconds: 10));
-      }
-    }
-    return r;
-  }
+  Future<http.Response> _authedPost(Uri uri, {Object? body}) => _authedRequest(
+        () => http.post(uri, headers: _headers, body: body)
+            .timeout(const Duration(seconds: 10)),
+      );
+
+  // Requête PATCH avec retry automatique si 401
+  Future<http.Response> _authedPatch(Uri uri, {Object? body}) => _authedRequest(
+        () => http.patch(uri, headers: _headers, body: body)
+            .timeout(const Duration(seconds: 10)),
+      );
 
   Future<bool> checkAuth() async {
     // Pas de token du tout → login obligatoire
@@ -345,9 +465,13 @@ class SwingApiService {
     try {
       final response = await _authedGet(Uri.parse('$_baseUrl/auth/user'))
           .timeout(const Duration(seconds: 6));
-      if (response.statusCode == 200) return true;
+      if (response.statusCode == 200) {
+        if (!_hasValidStreamToken) unawaited(_getStreamToken());
+        return true;
+      }
       if (response.statusCode == 401) {
-        return await _refreshAccessToken();
+        // `_authedGet` a déjà tenté le refresh et notifié l'expiration.
+        return false;
       }
       return false;
     } on TimeoutException catch (_) {
@@ -632,15 +756,11 @@ class SwingApiService {
   }
 
   // ── LYRICS ─────────────────────────────────────────────────────────────
-  Future<Map<String, dynamic>?> getLyrics(String trackHash, {String? filepath}) async {
+  Future<Map<String, dynamic>?> getLyrics(String trackHash) async {
     try {
-      final response = await http.post(
+      final response = await _authedPost(
         Uri.parse('$_baseUrl/lyrics'),
-        headers: _headers,
-        body: json.encode({
-          'trackhash': trackHash,
-          'filepath': filepath ?? '',
-        }),
+        body: json.encode({'trackhash': trackHash}),
       );
       if (response.statusCode != 200) return null;
       final data = json.decode(response.body);
@@ -654,31 +774,36 @@ class SwingApiService {
   // ── STREAM / IMAGES ────────────────────────────────────────────────────
   // Format officiel: {baseUrl}file/{trackhash}/legacy
   // Utilise le stream token (courte durée) plutôt que l'access token
+  String _buildLegacyStreamUrl(String trackHash, String? filepath,
+      String bitrate, String token) {
+    final params = <String>[
+      if (filepath != null && filepath.isNotEmpty)
+        'filepath=${Uri.encodeComponent(filepath)}',
+      'bitrate=$bitrate',
+      if (token.isNotEmpty) 'token=$token',
+    ];
+    return '$_baseUrl/file/$trackHash/legacy?${params.join('&')}';
+  }
+
   Future<String> buildStreamUrl(String trackHash,
       {String? filepath, String quality = 'high'}) async {
     final bitrate = quality == 'low' ? '96'
                   : quality == 'medium' ? '192'
                   : '0';
     final token = await _getStreamToken();
-    if (filepath != null && filepath.isNotEmpty) {
-      final encoded = Uri.encodeComponent(filepath);
-      return '$_baseUrl/file/$trackHash/legacy?filepath=$encoded&bitrate=$bitrate&token=$token';
-    }
-    return '$_baseUrl/file/$trackHash/legacy?bitrate=$bitrate&token=$token';
+    return _buildLegacyStreamUrl(trackHash, filepath, bitrate, token);
   }
 
-  // Compatibilité sync (utilisé dans les endroits qui ne peuvent pas await)
+  // Compatibilité sync (utilisé dans les endroits qui ne peuvent pas await).
+  // Sans jeton média valide, l'URL est construite sans `token` : la lecture
+  // s'authentifie alors via l'en-tête Authorization (authHeaders).
   String getStreamUrl(String trackHash,
       {String? filepath, String quality = 'high'}) {
     final bitrate = quality == 'low' ? '96'
                   : quality == 'medium' ? '192'
                   : '0';
-    final token = _streamToken ?? _accessToken ?? '';
-    if (filepath != null && filepath.isNotEmpty) {
-      final encoded = Uri.encodeComponent(filepath);
-      return '$_baseUrl/file/$trackHash/legacy?filepath=$encoded&bitrate=$bitrate&token=$token';
-    }
-    return '$_baseUrl/file/$trackHash/legacy?bitrate=$bitrate&token=$token';
+    final token = _hasValidStreamToken ? _streamToken! : '';
+    return _buildLegacyStreamUrl(trackHash, filepath, bitrate, token);
   }
 
   /// Version async : attend le stream token avant de construire l'URL.
@@ -688,13 +813,8 @@ class SwingApiService {
     final bitrate = quality == 'low' ? '96'
                   : quality == 'medium' ? '192'
                   : '0';
-    // ✅ Attend le vrai stream token (rafraîchi si expiré)
     final token = await _getStreamToken();
-    if (filepath != null && filepath.isNotEmpty) {
-      final encoded = Uri.encodeComponent(filepath);
-      return '$_baseUrl/file/$trackHash/legacy?filepath=$encoded&bitrate=$bitrate&token=$token';
-    }
-    return '$_baseUrl/file/$trackHash/legacy?bitrate=$bitrate&token=$token';
+    return _buildLegacyStreamUrl(trackHash, filepath, bitrate, token);
   }
 
   // Format officiel: {baseUrl}img/thumbnail/{track.image}
@@ -718,9 +838,8 @@ class SwingApiService {
   // ── FAVOURITES ────────────────────────────────────────────────────────
   Future<bool> toggleFavourite(String trackHash) async {
     try {
-      final r = await http.post(
+      final r = await _authedPost(
         Uri.parse('$_baseUrl/track/favourite'),
-        headers: _headers,
         body: json.encode({'trackhash': trackHash}),
       );
       return r.statusCode == 200;
@@ -903,11 +1022,10 @@ class SwingApiService {
       if (email     != null) body['email']      = email;
       if (birthDate != null) body['birth_date'] = birthDate;
       if (bio       != null) body['bio']        = bio;
-      final r = await http.patch(
+      final r = await _authedPatch(
         Uri.parse('$_baseUrl/users/me'),
-        headers: _headers,
         body: json.encode(body),
-      ).timeout(const Duration(seconds: 10));
+      );
       if (r.statusCode == 200) return json.decode(r.body) as Map<String, dynamic>;
       final err = json.decode(r.body);
       throw Exception(err['detail'] ?? 'Erreur serveur');
@@ -917,11 +1035,10 @@ class SwingApiService {
   }
 
   Future<void> changePassword(String current, String newPwd) async {
-    final r = await http.post(
+    final r = await _authedPost(
       Uri.parse('$_baseUrl/users/me/password'),
-      headers: _headers,
       body: json.encode({'current_password': current, 'new_password': newPwd}),
-    ).timeout(const Duration(seconds: 10));
+    );
     if (r.statusCode != 200) {
       final err = json.decode(r.body);
       throw Exception(err['detail'] ?? 'Erreur changement mot de passe');
@@ -930,11 +1047,13 @@ class SwingApiService {
 
   Future<String?> uploadAvatar(List<int> imageBytes) async {
     try {
-      final r = await http.post(
-        Uri.parse('$_baseUrl/users/me/avatar'),
-        headers: {..._headers, 'Content-Type': 'application/octet-stream'},
-        body: imageBytes,
-      ).timeout(const Duration(seconds: 30));
+      final r = await _authedRequest(
+        () => http.post(
+          Uri.parse('$_baseUrl/users/me/avatar'),
+          headers: {..._headers, 'Content-Type': 'application/octet-stream'},
+          body: imageBytes,
+        ).timeout(const Duration(seconds: 30)),
+      );
       if (r.statusCode == 200) {
         final data = json.decode(r.body);
         return data['avatar'] as String?;
@@ -1014,14 +1133,26 @@ class SwingApiService {
 
       if (await file.exists()) return file.path;
 
-      // Utilise le token court de streaming pour le téléchargement
-      final token = await _getStreamToken();
       final uri = Uri.parse(getDownloadUrl(safeHash));
-      final req  = http.Request('GET', uri);
-      req.headers['Authorization'] = 'Bearer $token';
-
       client = http.Client();
-      final streamed = await client.send(req);
+
+      Future<http.StreamedResponse> attempt() async {
+        // Jeton média dédié, jamais l'access token (ni en URL ni en en-tête).
+        final token = await _getStreamToken();
+        final req = http.Request('GET', uri);
+        if (token.isNotEmpty) {
+          req.headers['Authorization'] = 'Bearer $token';
+        }
+        return client!.send(req);
+      }
+
+      var streamed = await attempt();
+      if (streamed.statusCode == 401) {
+        try { await streamed.stream.drain<void>(); } catch (_) {}
+        _invalidateStreamToken();
+        _streamTokenInFlight = null;
+        streamed = await attempt();
+      }
 
       if (streamed.statusCode != 200) return null;
 

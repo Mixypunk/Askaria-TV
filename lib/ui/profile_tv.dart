@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../main.dart';
 import '../core/services/api_service.dart';
+import 'login_tv.dart';
 import 'widgets_tv.dart';
 
 class ProfileTvScreen extends StatefulWidget {
@@ -98,7 +99,11 @@ class _ProfileTvScreenState extends State<ProfileTvScreen> {
                   danger: true,
                   onTap: () async {
                     await api.logout();
-                    // Navigate to login (requires context navigation setup)
+                    if (!mounted) return;
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (_) => const LoginTvScreen()),
+                      (_) => false,
+                    );
                   },
                 ),
               ],

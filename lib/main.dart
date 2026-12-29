@@ -99,13 +99,33 @@ class AskariaTvWrapper extends StatefulWidget {
 }
 
 class _AskariaTvWrapperState extends State<AskariaTvWrapper> {
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   bool _ready = false;
   bool _logged = false;
 
   @override
   void initState() {
     super.initState();
+    SwingApiService.sessionExpired.addListener(_onSessionExpired);
     _initApp();
+  }
+
+  @override
+  void dispose() {
+    SwingApiService.sessionExpired.removeListener(_onSessionExpired);
+    super.dispose();
+  }
+
+  void _onSessionExpired() {
+    if (!mounted) return;
+    setState(() => _logged = false);
+    final nav = _navKey.currentState;
+    if (nav != null) {
+      nav.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginTvScreen()),
+        (_) => false,
+      );
+    }
   }
 
   Future<void> _initApp() async {
@@ -145,6 +165,7 @@ class _AskariaTvWrapperState extends State<AskariaTvWrapper> {
       ],
       child: MaterialApp(
         title: 'Askaria TV',
+        navigatorKey: _navKey,
         debugShowCheckedModeBanner: false,
         themeMode: ThemeMode.dark,
         darkTheme: ThemeData(

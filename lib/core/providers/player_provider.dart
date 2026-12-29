@@ -545,10 +545,7 @@ class PlayerProvider extends ChangeNotifier {
     _lyricsLoading = true;
     if (mounted) notifyListeners();
 
-    final result = await _api.getLyrics(
-      currentSong!.hash,
-      filepath: currentSong!.filepath,
-    );
+    final result = await _api.getLyrics(currentSong!.hash);
 
     if (result != null) {
       _lyricsSynced = result['synced'] == true;
